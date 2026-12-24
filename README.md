@@ -160,6 +160,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+### Client addresses behind a proxy
+
+`ConnectionInfo::peer_addr` retains the original socket peer. Use
+`current_peer_addr()` for the current transport path (including QUIC migration)
+and `client_addr()` for the effective `IngressAddr { addr, source }`.
+Without a listener hook, `ingress()` returns `None` and the effective source is
+`IngressSource::Direct`.
+
+For TLS over TCP, `TcpServerConfig::before_tls` accepts a callback that reads
+a preamble before TLS and rejects the connection on error. For WebSocket,
+`WebSocketServerConfig::on_upgrade` receives the peer and HTTP headers and
+rejects the upgrade on `None`. The application must validate the immediate peer
+before trusting any forwarded address. Hooks are runtime settings and must be
+reattached after deserializing a config. Source variants, including
+`Custom(&'static str)`, have no assigned wire values.
+
 ## 🏗️ Architecture Design
 
 ### Three-Layer Architecture

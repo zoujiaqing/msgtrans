@@ -927,7 +927,13 @@ pub(crate) struct TcpServer {
     tls_acceptor: Option<tokio_rustls::TlsAcceptor>,
     /// Completed TLS handshakes. `None` when the listener runs in plain mode.
     #[cfg(feature = "tcp-tls")]
-    incoming: Option<tokio::sync::mpsc::Receiver<(MaybeTlsStream, std::net::SocketAddr)>>,
+    incoming: Option<
+        tokio::sync::mpsc::Receiver<(
+            MaybeTlsStream,
+            std::net::SocketAddr,
+            Option<crate::IngressAddr>,
+        )>,
+    >,
     /// Handle to the background pump, aborted on shutdown.
     #[cfg(feature = "tcp-tls")]
     pump: Option<crate::adapters::core::AcceptPump>,
@@ -989,6 +995,7 @@ impl TcpServer {
             .ok_or_else(|| TcpError::Config("TCP server is shut down".into()))?;
         let (tx, rx) = tokio::sync::mpsc::channel(MAX_PENDING_HANDSHAKES);
         let permits = std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_PENDING_HANDSHAKES));
+        let hook = self.config.before_tls.clone();
         let keepalive = self.config.keepalive;
         let cancel = tokio_util::sync::CancellationToken::new();
         let stop = cancel.clone();
@@ -1016,18 +1023,32 @@ impl TcpServer {
                     tracing::warn!("[TLS] too many pending handshakes, dropping {peer_addr}");
                     continue;
                 };
+                let hook = hook.clone();
                 let acceptor = acceptor.clone();
                 let tx = tx.clone();
                 // Handshakes run concurrently: a slow or silent peer must
                 // not stall connections behind it.
                 handshakes.spawn(async move {
+                    let mut stream = stream;
+                    let ingress = if let Some(hook) = hook {
+                        match tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, hook(&mut stream)).await {
+                            Ok(Ok(meta)) => Some(meta),
+                            _ => return,
+                        }
+                    } else {
+                        None
+                    };
                     let result =
                         tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await;
                     match result {
                         Ok(Ok(tls)) => {
                             // Shed completed handshakes when the bounded accept queue is full.
                             if tx
-                                .try_send((MaybeTlsStream::ServerTls(Box::new(tls)), peer_addr))
+                                .try_send((
+                                    MaybeTlsStream::ServerTls(Box::new(tls)),
+                                    peer_addr,
+                                    ingress,
+                                ))
                                 .is_err()
                             {
                                 tracing::warn!("[TLS] accept queue full, dropping {peer_addr}");
@@ -1058,18 +1079,20 @@ impl TcpServer {
         // handshake, so nothing here can be stalled by a slow peer.
         #[cfg(feature = "tcp-tls")]
         if let Some(rx) = self.incoming.as_mut() {
-            let (stream, peer_addr) = rx
+            let (stream, peer_addr, ingress) = rx
                 .recv()
                 .await
                 .ok_or_else(|| TcpError::Config("TCP server is shut down".to_string()))?;
             tracing::debug!("[CONNECT] TCP+TLS new connection from: {}", peer_addr);
-            return TcpAdapter::new(
+            let mut adapter = TcpAdapter::new(
                 stream,
                 self.config.clone(),
                 self.config.nodelay,
                 self.limits,
             )
-            .await;
+            .await?;
+            adapter.connection_info.ingress = ingress;
+            return Ok(adapter);
         }
 
         let listener = self

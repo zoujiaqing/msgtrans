@@ -679,6 +679,7 @@ const WS_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 type AcceptedWebSocket = (
     WebSocketStream<MaybeTlsStream<TcpStream>>,
     std::net::SocketAddr,
+    Option<crate::IngressAddr>,
 );
 
 pub(crate) struct WebSocketServer<C> {
@@ -744,14 +745,21 @@ impl<C: 'static> WebSocketServer<C> {
                 };
                 let tx = tx.clone();
                 let expected_path = expected_path.clone();
+                let hook = ws_cfg.upgrade_hook.clone();
                 let supported = supported.clone();
                 handshakes.spawn(async move {
-                    let handshake =
-                        ws_upgrade(tcp_stream, expected_path, supported, &accept_limits);
+                    let handshake = ws_upgrade(
+                        tcp_stream,
+                        expected_path,
+                        supported,
+                        &accept_limits,
+                        hook,
+                        addr,
+                    );
                     match tokio::time::timeout(WS_HANDSHAKE_TIMEOUT, handshake).await {
-                        Ok(Ok(ws_stream)) => {
+                        Ok(Ok((ws_stream, ingress))) => {
                             // Shed completed upgrades when the bounded accept queue is full.
-                            if tx.try_send((ws_stream, addr)).is_err() {
+                            if tx.try_send((ws_stream, addr, ingress)).is_err() {
                                 tracing::warn!("[WS] accept queue full, dropping {addr}");
                             }
                         }
@@ -784,13 +792,16 @@ impl<C: 'static> WebSocketServer<C> {
             .ok_or_else(|| WebSocketError::Config("No listener available".to_string()))?;
         // The pump already accepted the socket and finished the upgrade, so
         // nothing here can be stalled by a slow peer.
-        let (ws_stream, addr) = rx
+        let (ws_stream, addr, ingress) = rx
             .recv()
             .await
             .ok_or_else(|| WebSocketError::Config("WebSocket server is shut down".to_string()))?;
         tracing::debug!("[ACCEPT] WebSocket upgrade completed: {}", addr);
 
-        WebSocketAdapter::new_with_stream(self.config.clone(), ws_stream, self.limits).await
+        let mut adapter =
+            WebSocketAdapter::new_with_stream(self.config.clone(), ws_stream, self.limits).await?;
+        adapter.connection_info.ingress = ingress;
+        Ok(adapter)
     }
 
     pub(crate) fn local_addr(&self) -> Result<std::net::SocketAddr, WebSocketError> {
@@ -824,13 +835,30 @@ async fn ws_upgrade(
     expected_path: String,
     supported: Vec<String>,
     accept_limits: &crate::transport::limits::ConnectionLimits,
-) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>, WebSocketError> {
+    hook: Option<crate::protocol::server_config::UpgradeHook>,
+    addr: std::net::SocketAddr,
+) -> Result<
+    (
+        WebSocketStream<MaybeTlsStream<TcpStream>>,
+        Option<crate::IngressAddr>,
+    ),
+    WebSocketError,
+> {
+    let mut ingress = None;
     // tungstenite's handshake-callback contract fixes the error type
     // (`Response<Option<String>>`, the HTTP rejection we must return),
     // so the large `Err` variant is imposed by the external API — it
     // cannot be boxed without breaking the trait it has to satisfy.
     #[allow(clippy::result_large_err)]
-    let callback = move |req: &Request, mut resp: Response| {
+    let callback = |req: &Request, mut resp: Response| {
+        if let Some(hook) = &hook {
+            ingress = (hook.0)(addr, req.headers());
+            if ingress.is_none() {
+                let mut reject = ErrorResponse::new(None);
+                *reject.status_mut() = tokio_tungstenite::tungstenite::http::StatusCode::FORBIDDEN;
+                return Err(reject);
+            }
+        }
         let path = req.uri().path();
         if path != expected_path {
             tracing::debug!(
@@ -863,7 +891,7 @@ async fn ws_upgrade(
         Some(ws_protocol_config(&accept_limits.decode_limits())),
     )
     .await?;
-    Ok(ws_stream)
+    Ok((ws_stream, ingress))
 }
 
 pub(crate) struct WebSocketClientBuilder<C> {

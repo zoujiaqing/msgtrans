@@ -1,5 +1,26 @@
 use crate::SessionId;
 
+/// How a listener obtained an address. No wire encoding is implied.
+/// Custom labels should be stable application constants, never request data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum IngressSource {
+    Direct,
+    ProxyV1,
+    ProxyV2,
+    XForwardedFor,
+    XRealIp,
+    Forwarded,
+    Custom(&'static str),
+}
+
+/// Address and provenance supplied by the application after validating the peer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct IngressAddr {
+    pub addr: std::net::SocketAddr,
+    pub source: IngressSource,
+}
+
 /// What is actually known about one connection.
 ///
 /// Every field here is real and set by the adapter that owns the socket. 2.0
@@ -17,6 +38,9 @@ pub struct ConnectionInfo {
     pub local_addr: std::net::SocketAddr,
     /// Remote address
     pub peer_addr: std::net::SocketAddr,
+    pub(crate) ingress: Option<IngressAddr>,
+    #[cfg(feature = "quic")]
+    pub(crate) path: Option<quinn::Connection>,
     /// Protocol type
     pub protocol: String,
     /// Connection state
@@ -34,6 +58,9 @@ impl Default for ConnectionInfo {
             session_id: SessionId::new(0),
             local_addr: "0.0.0.0:0".parse().unwrap(),
             peer_addr: "0.0.0.0:0".parse().unwrap(),
+            ingress: None,
+            #[cfg(feature = "quic")]
+            path: None,
             protocol: "tcp".to_string(),
             state: ConnectionState::Connecting,
             established_at: now,
@@ -43,6 +70,34 @@ impl Default for ConnectionInfo {
 }
 
 impl ConnectionInfo {
+    /// Application override, if supplied. Does not replace the socket peer.
+    pub fn ingress(&self) -> Option<IngressAddr> {
+        self.ingress
+    }
+
+    /// Attach validated provenance to a synthetic or forwarded connection.
+    pub fn with_ingress(mut self, ingress: IngressAddr) -> Self {
+        self.ingress = Some(ingress);
+        self
+    }
+
+    /// Effective address, following the current transport path for direct connections.
+    pub fn client_addr(&self) -> IngressAddr {
+        self.ingress.unwrap_or_else(|| IngressAddr {
+            addr: self.current_peer_addr(),
+            source: IngressSource::Direct,
+        })
+    }
+
+    /// Snapshot the transport's current remote address (QUIC can migrate).
+    pub fn current_peer_addr(&self) -> std::net::SocketAddr {
+        #[cfg(feature = "quic")]
+        if let Some(path) = &self.path {
+            return path.remote_address();
+        }
+        self.peer_addr
+    }
+
     /// How long this connection has been up.
     pub fn connection_duration(&self) -> std::time::Duration {
         self.established_at.elapsed().unwrap_or_default()

@@ -105,7 +105,7 @@ impl From<SessionId> for u64 {
 }
 
 // Re-export core types
-pub use command::{ConnectionInfo, ConnectionState};
+pub use command::{ConnectionInfo, ConnectionState, IngressAddr, IngressSource};
 pub use error::{CloseReason, TransportError};
 pub use event::{
     ClientEvent, ClientMessage, ClientRequest, RespondOutcome, SendReceipt, TransportEvent,

@@ -9,6 +9,35 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "tcp", feature = "websocket", feature = "quic"))]
 use std::time::Duration;
 
+#[cfg(feature = "tcp-tls")]
+type PrefixHook = std::sync::Arc<
+    dyn for<'a> Fn(
+            &'a mut tokio::net::TcpStream,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = std::io::Result<crate::IngressAddr>> + Send + 'a>,
+        > + Send
+        + Sync,
+>;
+
+#[cfg(feature = "websocket")]
+#[derive(Clone)]
+pub(crate) struct UpgradeHook(
+    pub  std::sync::Arc<
+        dyn Fn(
+                std::net::SocketAddr,
+                &tokio_tungstenite::tungstenite::http::HeaderMap,
+            ) -> Option<crate::IngressAddr>
+            + Send
+            + Sync,
+    >,
+);
+#[cfg(feature = "websocket")]
+impl std::fmt::Debug for UpgradeHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("UpgradeHook")
+    }
+}
+
 /// TCP server configuration
 ///
 /// NOTE: `key_pem` holds a real private key. `Debug` is implemented manually to
@@ -17,6 +46,9 @@ use std::time::Duration;
 #[cfg(feature = "tcp")]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TcpServerConfig {
+    #[cfg(feature = "tcp-tls")]
+    #[serde(skip)]
+    pub(crate) before_tls: Option<PrefixHook>,
     /// Bind address
     pub(crate) bind_address: std::net::SocketAddr,
     /// TLS certificate chain (PEM). When set together with `key_pem`, accepted
@@ -63,6 +95,8 @@ impl Default for TcpServerConfig {
     fn default() -> Self {
         Self {
             bind_address: "127.0.0.1:8080".parse().unwrap(),
+            #[cfg(feature = "tcp-tls")]
+            before_tls: None,
             #[cfg(feature = "tcp-tls")]
             cert_pem: None,
             #[cfg(feature = "tcp-tls")]
@@ -127,6 +161,14 @@ impl crate::protocol::adapter::DynServerConfig for TcpServerConfig {
 
 #[cfg(feature = "tcp")]
 impl TcpServerConfig {
+    /// Consume an optional application preamble inside the bounded TLS handshake pump.
+    /// Returning an error rejects the connection before TLS.
+    #[cfg(feature = "tcp-tls")]
+    pub fn before_tls(mut self, hook: PrefixHook) -> Self {
+        self.before_tls = Some(hook);
+        self
+    }
+
     /// Create new TCP server configuration
     pub fn new(bind_address: &str) -> Result<Self, ConfigError> {
         let addr = bind_address
@@ -209,6 +251,8 @@ impl TcpServerConfig {
 #[cfg(feature = "websocket")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebSocketServerConfig {
+    #[serde(skip)]
+    pub(crate) upgrade_hook: Option<UpgradeHook>,
     /// Bind address
     pub(crate) bind_address: std::net::SocketAddr,
     /// WebSocket path
@@ -228,6 +272,7 @@ impl Default for WebSocketServerConfig {
     fn default() -> Self {
         Self {
             bind_address: "127.0.0.1:8080".parse().unwrap(),
+            upgrade_hook: None,
             path: "/".to_string(),
             subprotocols: vec![crate::protocol::client_config::WS_SUBPROTOCOL_MSGTRANS.to_string()],
             ping_interval: Some(Duration::from_secs(30)),
@@ -289,6 +334,21 @@ impl crate::protocol::adapter::DynServerConfig for WebSocketServerConfig {
 
 #[cfg(feature = "websocket")]
 impl WebSocketServerConfig {
+    /// Validate a peer and its upgrade headers. None rejects the upgrade.
+    pub fn on_upgrade(
+        mut self,
+        hook: impl Fn(
+                std::net::SocketAddr,
+                &tokio_tungstenite::tungstenite::http::HeaderMap,
+            ) -> Option<crate::IngressAddr>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        self.upgrade_hook = Some(UpgradeHook(std::sync::Arc::new(hook)));
+        self
+    }
+
     /// Create new WebSocket server configuration
     pub fn new(bind_address: &str) -> Result<Self, ConfigError> {
         let addr = bind_address

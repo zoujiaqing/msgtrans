@@ -522,6 +522,7 @@ impl<C> QuicAdapter<C> {
         // is taken from the endpoint-less default of 0 — the peer address is
         // fully known.
         connection_info.peer_addr = connection.remote_address();
+        connection_info.path = Some(connection.clone());
         if let Some(local_ip) = connection.local_ip() {
             connection_info.local_addr = std::net::SocketAddr::new(local_ip, 0);
         }
