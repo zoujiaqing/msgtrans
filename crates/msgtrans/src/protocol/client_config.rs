@@ -32,6 +32,9 @@ pub struct TcpClientConfig {
     /// 服务端再换密钥，旧 pin 到下一版才删。
     #[cfg(feature = "tcp-tls")]
     pub(crate) spki_pins: Vec<String>,
+    /// PEM 根证书集合。启用证书链与主机名校验，不能同时配置 pin。
+    #[cfg(feature = "tcp-tls")]
+    pub(crate) ca_bundle: Option<String>,
     /// TLS SNI / 证书校验用的服务器名。裸 IP 部署时填 IP 字面量即可——
     /// pinning 认的是公钥，不是名字。
     #[cfg(feature = "tcp-tls")]
@@ -47,6 +50,8 @@ impl Default for TcpClientConfig {
             nodelay: true,
             keepalive: Some(Duration::from_secs(60)),
             local_bind_address: None,
+            #[cfg(feature = "tcp-tls")]
+            ca_bundle: None,
             #[cfg(feature = "tcp-tls")]
             spki_pins: Vec::new(),
             #[cfg(feature = "tcp-tls")]
@@ -138,10 +143,17 @@ impl TcpClientConfig {
         self
     }
 
-    /// 是否启用 TLS（等价于配了 pin）。
+    /// Trust only these PEM roots and verify the peer name. Exclusive with pins.
+    #[cfg(feature = "tcp-tls")]
+    pub fn ca_cert_pem(mut self, pem: impl Into<String>) -> Self {
+        self.ca_bundle = Some(pem.into());
+        self
+    }
+
+    /// Whether TLS is required.
     #[cfg(feature = "tcp-tls")]
     pub fn is_tls_enabled(&self) -> bool {
-        !self.spki_pins.is_empty()
+        self.ca_bundle.is_some() || !self.spki_pins.is_empty()
     }
 
     /// 构建配置（验证并返回）

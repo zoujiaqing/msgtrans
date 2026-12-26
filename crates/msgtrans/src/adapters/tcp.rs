@@ -734,7 +734,7 @@ impl TcpAdapter<TcpClientConfig> {
 
 #[cfg(feature = "tcp-tls")]
 impl TcpAdapter<TcpClientConfig> {
-    /// 用 SPKI pinning 校验器完成客户端 TLS 握手。
+    /// 显式选择 PEM 根证书或 SPKI pin 完成客户端 TLS 握手。
     ///
     /// 校验器同时校验握手签名：只比对 SPKI 只能证明"证书里有这个公钥"，
     /// 证明不了对方持有私钥——公开证书谁都能复制。
@@ -744,16 +744,34 @@ impl TcpAdapter<TcpClientConfig> {
     ) -> Result<MaybeTlsStream, TcpError> {
         use crate::adapters::tls_common::PinnedSpkiVerification;
 
-        let verifier = PinnedSpkiVerification::new(config.spki_pins.clone())
-            .map_err(|e| TcpError::Config(format!("invalid SPKI pins: {e}")))?;
-
         let tls_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
             rustls::crypto::ring::default_provider(),
         ))
         .with_safe_default_protocol_versions()
-        .map_err(|e| TcpError::Config(format!("TLS versions: {e}")))?
-        .dangerous()
-        .with_custom_certificate_verifier(std::sync::Arc::new(verifier))
+        .map_err(|e| TcpError::Config(format!("TLS versions: {e}")))?;
+        let tls_config = if let Some(pem) = &config.ca_bundle {
+            if !config.spki_pins.is_empty() {
+                return Err(TcpError::Config("choose one TLS trust policy".into()));
+            }
+            let mut roots = rustls::RootCertStore::empty();
+            for cert in rustls_pemfile::certs(&mut pem.as_bytes()) {
+                let cert = cert.map_err(|_| TcpError::Config("invalid PEM".into()))?;
+                roots
+                    .add(cert)
+                    .map_err(|_| TcpError::Config("invalid CA".into()))?;
+            }
+            if roots.is_empty() {
+                return Err(TcpError::Config("empty CA bundle".into()));
+            }
+            tls_config.with_root_certificates(roots)
+        } else {
+            let verifier = PinnedSpkiVerification::new(config.spki_pins.clone())
+                .map_err(|e| TcpError::Config(format!("invalid SPKI pins: {e}")))?;
+
+            tls_config
+                .dangerous()
+                .with_custom_certificate_verifier(std::sync::Arc::new(verifier))
+        }
         .with_no_client_auth();
 
         // 裸 IP 部署下 SNI 只是形式：pinning 认公钥不认名字。
@@ -774,7 +792,7 @@ impl TcpAdapter<TcpClientConfig> {
                 TcpError::Config(message)
             }
         })?;
-        tracing::debug!("[TLS] client handshake complete, SPKI pin verified");
+        tracing::debug!("[TLS] client handshake complete, peer verified");
         Ok(MaybeTlsStream::ClientTls(Box::new(tls)))
     }
 }
@@ -1343,6 +1361,33 @@ mod tcp_tls_tests {
             .server_name("localhost");
         let stream = TcpStream::connect(addr).await.unwrap();
         TcpAdapter::<TcpClientConfig>::client_tls_handshake(stream, &cfg).await
+    }
+
+    #[tokio::test]
+    async fn tcp_ca_requires_matching_root_and_name() {
+        let (cert, key, pin) = cert_pair();
+        let addr = spawn_tls_server(cert.clone(), key).await;
+        for (pem, name, pins, ok) in [
+            (cert.clone(), "localhost", vec![], true),
+            (cert.clone(), "wrong.example", vec![], false),
+            (cert_pair().0, "localhost", vec![], false),
+            (String::new(), "localhost", vec![], false),
+            (cert, "localhost", vec![pin], false),
+        ] {
+            let config = TcpClientConfig::new(&addr.to_string())
+                .unwrap()
+                .ca_cert_pem(pem)
+                .server_name(name)
+                .spki_pins(pins);
+            assert!(config.is_tls_enabled());
+            let socket = TcpStream::connect(addr).await.unwrap();
+            assert_eq!(
+                TcpAdapter::<TcpClientConfig>::client_tls_handshake(socket, &config)
+                    .await
+                    .is_ok(),
+                ok
+            );
+        }
     }
 
     #[tokio::test]
