@@ -142,8 +142,11 @@ async fn quic_pin_mismatch_is_not_retryable() {
 #[tokio::test(flavor = "multi_thread")]
 async fn tcp_nothing_listening_stays_retryable() {
     use msgtrans::TcpClientConfig;
-    // Nothing listens here: a network failure, which a retry may well fix.
-    let addr = format!("127.0.0.1:{}", free_port(false));
+    // Reserve the port without listening. Dropping a temporary listener before
+    // connecting lets a parallel test claim the port and accept our connection.
+    let reservation = tokio::net::TcpSocket::new_v4().unwrap();
+    reservation.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = reservation.local_addr().unwrap().to_string();
     let err = connect_err(
         TcpClientConfig::new(&addr)
             .unwrap()
