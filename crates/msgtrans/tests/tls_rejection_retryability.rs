@@ -45,6 +45,7 @@ fn cert_pair() -> (String, String) {
 #[cfg(any(feature = "tcp-tls", feature = "quic"))]
 const WRONG_PIN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
+#[cfg(any(feature = "tcp-tls", feature = "quic"))]
 fn free_port(udp: bool) -> u16 {
     if udp {
         std::net::UdpSocket::bind("127.0.0.1:0")
