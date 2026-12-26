@@ -148,7 +148,11 @@ pub msgtrans::spi::ConnectionInfo::protocol: alloc::string::String
 pub msgtrans::spi::ConnectionInfo::session_id: msgtrans::SessionId
 pub msgtrans::spi::ConnectionInfo::state: msgtrans::ConnectionState
 impl msgtrans::ConnectionInfo
+pub fn msgtrans::ConnectionInfo::client_addr(&self) -> msgtrans::IngressAddr
 pub fn msgtrans::ConnectionInfo::connection_duration(&self) -> core::time::Duration
+pub fn msgtrans::ConnectionInfo::current_peer_addr(&self) -> core::net::socket_addr::SocketAddr
+pub fn msgtrans::ConnectionInfo::ingress(&self) -> core::option::Option<msgtrans::IngressAddr>
+pub fn msgtrans::ConnectionInfo::with_ingress(self, msgtrans::IngressAddr) -> Self
 impl core::clone::Clone for msgtrans::ConnectionInfo
 pub fn msgtrans::ConnectionInfo::clone(&self) -> msgtrans::ConnectionInfo
 impl core::default::Default for msgtrans::ConnectionInfo
@@ -512,6 +516,32 @@ impl core::marker::Unpin for msgtrans::FramePolicy
 impl core::marker::UnsafeUnpin for msgtrans::FramePolicy
 impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::FramePolicy
 impl core::panic::unwind_safe::UnwindSafe for msgtrans::FramePolicy
+#[non_exhaustive] pub enum msgtrans::IngressSource
+pub msgtrans::IngressSource::Custom(&'static str)
+pub msgtrans::IngressSource::Direct
+pub msgtrans::IngressSource::Forwarded
+pub msgtrans::IngressSource::ProxyV1
+pub msgtrans::IngressSource::ProxyV2
+pub msgtrans::IngressSource::XForwardedFor
+pub msgtrans::IngressSource::XRealIp
+impl core::clone::Clone for msgtrans::IngressSource
+pub fn msgtrans::IngressSource::clone(&self) -> msgtrans::IngressSource
+impl core::cmp::Eq for msgtrans::IngressSource
+impl core::cmp::PartialEq for msgtrans::IngressSource
+pub fn msgtrans::IngressSource::eq(&self, &msgtrans::IngressSource) -> bool
+impl core::fmt::Debug for msgtrans::IngressSource
+pub fn msgtrans::IngressSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for msgtrans::IngressSource
+pub fn msgtrans::IngressSource::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for msgtrans::IngressSource
+impl core::marker::StructuralPartialEq for msgtrans::IngressSource
+impl core::marker::Freeze for msgtrans::IngressSource
+impl core::marker::Send for msgtrans::IngressSource
+impl core::marker::Sync for msgtrans::IngressSource
+impl core::marker::Unpin for msgtrans::IngressSource
+impl core::marker::UnsafeUnpin for msgtrans::IngressSource
+impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::IngressSource
+impl core::panic::unwind_safe::UnwindSafe for msgtrans::IngressSource
 #[non_exhaustive] pub enum msgtrans::PacketError
 pub msgtrans::PacketError::CompressionError(alloc::string::String)
 pub msgtrans::PacketError::FrameTooLarge
@@ -764,7 +794,11 @@ pub msgtrans::ConnectionInfo::protocol: alloc::string::String
 pub msgtrans::ConnectionInfo::session_id: msgtrans::SessionId
 pub msgtrans::ConnectionInfo::state: msgtrans::ConnectionState
 impl msgtrans::ConnectionInfo
+pub fn msgtrans::ConnectionInfo::client_addr(&self) -> msgtrans::IngressAddr
 pub fn msgtrans::ConnectionInfo::connection_duration(&self) -> core::time::Duration
+pub fn msgtrans::ConnectionInfo::current_peer_addr(&self) -> core::net::socket_addr::SocketAddr
+pub fn msgtrans::ConnectionInfo::ingress(&self) -> core::option::Option<msgtrans::IngressAddr>
+pub fn msgtrans::ConnectionInfo::with_ingress(self, msgtrans::IngressAddr) -> Self
 impl core::clone::Clone for msgtrans::ConnectionInfo
 pub fn msgtrans::ConnectionInfo::clone(&self) -> msgtrans::ConnectionInfo
 impl core::default::Default for msgtrans::ConnectionInfo
@@ -825,6 +859,27 @@ impl core::marker::Unpin for msgtrans::DecodeLimits
 impl core::marker::UnsafeUnpin for msgtrans::DecodeLimits
 impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::DecodeLimits
 impl core::panic::unwind_safe::UnwindSafe for msgtrans::DecodeLimits
+pub struct msgtrans::IngressAddr
+pub msgtrans::IngressAddr::addr: core::net::socket_addr::SocketAddr
+pub msgtrans::IngressAddr::source: msgtrans::IngressSource
+impl core::clone::Clone for msgtrans::IngressAddr
+pub fn msgtrans::IngressAddr::clone(&self) -> msgtrans::IngressAddr
+impl core::cmp::Eq for msgtrans::IngressAddr
+impl core::cmp::PartialEq for msgtrans::IngressAddr
+pub fn msgtrans::IngressAddr::eq(&self, &msgtrans::IngressAddr) -> bool
+impl core::fmt::Debug for msgtrans::IngressAddr
+pub fn msgtrans::IngressAddr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for msgtrans::IngressAddr
+pub fn msgtrans::IngressAddr::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for msgtrans::IngressAddr
+impl core::marker::StructuralPartialEq for msgtrans::IngressAddr
+impl core::marker::Freeze for msgtrans::IngressAddr
+impl core::marker::Send for msgtrans::IngressAddr
+impl core::marker::Sync for msgtrans::IngressAddr
+impl core::marker::Unpin for msgtrans::IngressAddr
+impl core::marker::UnsafeUnpin for msgtrans::IngressAddr
+impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::IngressAddr
+impl core::panic::unwind_safe::UnwindSafe for msgtrans::IngressAddr
 pub struct msgtrans::Packet
 impl msgtrans::Packet
 pub fn msgtrans::Packet::biz_type(&self) -> u8
@@ -1242,6 +1297,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::TcpClientConfig
 impl core::panic::unwind_safe::UnwindSafe for msgtrans::TcpClientConfig
 pub struct msgtrans::TcpServerConfig
 impl msgtrans::TcpServerConfig
+pub fn msgtrans::TcpServerConfig::before_tls(self, alloc::sync::Arc<(dyn for<'a> core::ops::function::Fn(&'a mut tokio::net::tcp::stream::TcpStream) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::io::error::Result<msgtrans::IngressAddr>> + core::marker::Send + 'a)>> + core::marker::Send + core::marker::Sync)>) -> Self
 pub fn msgtrans::TcpServerConfig::bind_address<A: core::convert::Into<core::net::socket_addr::SocketAddr>>(self, A) -> Self
 pub fn msgtrans::TcpServerConfig::build(self) -> core::result::Result<Self, msgtrans::spi::ConfigError>
 pub fn msgtrans::TcpServerConfig::cert_pem<S: core::convert::Into<alloc::string::String>>(self, S) -> Self
@@ -1275,8 +1331,8 @@ impl core::marker::Send for msgtrans::TcpServerConfig
 impl core::marker::Sync for msgtrans::TcpServerConfig
 impl core::marker::Unpin for msgtrans::TcpServerConfig
 impl core::marker::UnsafeUnpin for msgtrans::TcpServerConfig
-impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::TcpServerConfig
-impl core::panic::unwind_safe::UnwindSafe for msgtrans::TcpServerConfig
+impl !core::panic::unwind_safe::RefUnwindSafe for msgtrans::TcpServerConfig
+impl !core::panic::unwind_safe::UnwindSafe for msgtrans::TcpServerConfig
 pub struct msgtrans::TransportClient
 impl msgtrans::TransportClient
 pub async fn msgtrans::TransportClient::connect(&mut self) -> core::result::Result<(), msgtrans::TransportError>
@@ -1429,6 +1485,7 @@ pub fn msgtrans::WebSocketServerConfig::build(self) -> core::result::Result<Self
 pub fn msgtrans::WebSocketServerConfig::default_config() -> Self
 pub fn msgtrans::WebSocketServerConfig::idle_timeout(self, core::option::Option<core::time::Duration>) -> Self
 pub fn msgtrans::WebSocketServerConfig::new(&str) -> core::result::Result<Self, msgtrans::spi::ConfigError>
+pub fn msgtrans::WebSocketServerConfig::on_upgrade(self, impl core::ops::function::Fn(core::net::socket_addr::SocketAddr, &http::header::map::HeaderMap) -> core::option::Option<msgtrans::IngressAddr> + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn msgtrans::WebSocketServerConfig::path<S: core::convert::Into<alloc::string::String>>(self, S) -> Self
 pub fn msgtrans::WebSocketServerConfig::ping_interval(self, core::option::Option<core::time::Duration>) -> Self
 pub fn msgtrans::WebSocketServerConfig::pong_timeout(self, core::time::Duration) -> Self
@@ -1455,8 +1512,8 @@ impl core::marker::Send for msgtrans::WebSocketServerConfig
 impl core::marker::Sync for msgtrans::WebSocketServerConfig
 impl core::marker::Unpin for msgtrans::WebSocketServerConfig
 impl core::marker::UnsafeUnpin for msgtrans::WebSocketServerConfig
-impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::WebSocketServerConfig
-impl core::panic::unwind_safe::UnwindSafe for msgtrans::WebSocketServerConfig
+impl !core::panic::unwind_safe::RefUnwindSafe for msgtrans::WebSocketServerConfig
+impl !core::panic::unwind_safe::UnwindSafe for msgtrans::WebSocketServerConfig
 pub const msgtrans::DEFAULT_MAX_FRAME_SIZE: usize
 pub const msgtrans::WS_SUBPROTOCOL_MSGTRANS: &str
 pub trait msgtrans::SessionHandler: core::marker::Send + core::marker::Sync + 'static
