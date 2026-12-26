@@ -145,7 +145,7 @@ impl TcpClientConfig {
 
     /// Trust only these PEM roots and verify the peer name. Exclusive with pins.
     #[cfg(feature = "tcp-tls")]
-    pub fn ca_cert_pem(mut self, pem: impl Into<String>) -> Self {
+    pub fn ca_cert_pem<S: Into<String>>(mut self, pem: S) -> Self {
         self.ca_bundle = Some(pem.into());
         self
     }

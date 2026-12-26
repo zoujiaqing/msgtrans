@@ -20,17 +20,17 @@ type PrefixHook = std::sync::Arc<
 >;
 
 #[cfg(feature = "websocket")]
+type UpgradeCallback = std::sync::Arc<
+    dyn Fn(
+            std::net::SocketAddr,
+            &tokio_tungstenite::tungstenite::http::HeaderMap,
+        ) -> Option<crate::IngressAddr>
+        + Send
+        + Sync,
+>;
+#[cfg(feature = "websocket")]
 #[derive(Clone)]
-pub(crate) struct UpgradeHook(
-    pub  std::sync::Arc<
-        dyn Fn(
-                std::net::SocketAddr,
-                &tokio_tungstenite::tungstenite::http::HeaderMap,
-            ) -> Option<crate::IngressAddr>
-            + Send
-            + Sync,
-    >,
-);
+pub(crate) struct UpgradeHook(pub UpgradeCallback);
 #[cfg(feature = "websocket")]
 impl std::fmt::Debug for UpgradeHook {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

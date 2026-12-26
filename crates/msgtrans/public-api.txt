@@ -1202,6 +1202,7 @@ impl core::panic::unwind_safe::UnwindSafe for msgtrans::ShutdownReport
 pub struct msgtrans::TcpClientConfig
 impl msgtrans::TcpClientConfig
 pub fn msgtrans::TcpClientConfig::build(self) -> core::result::Result<Self, msgtrans::spi::ConfigError>
+pub fn msgtrans::TcpClientConfig::ca_cert_pem<S: core::convert::Into<alloc::string::String>>(self, S) -> Self
 pub fn msgtrans::TcpClientConfig::connect_timeout(self, core::time::Duration) -> Self
 pub fn msgtrans::TcpClientConfig::default_config() -> Self
 pub fn msgtrans::TcpClientConfig::high_performance(&str) -> core::result::Result<Self, msgtrans::spi::ConfigError>
