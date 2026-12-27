@@ -39,6 +39,9 @@ pub struct ConnectionInfo {
     /// Remote address
     pub peer_addr: std::net::SocketAddr,
     pub(crate) ingress: Option<IngressAddr>,
+    /// TCP TLS leaf presented by the peer, after handshake verification.
+    #[cfg(feature = "tcp-tls")]
+    pub tcp_peer_certificate: Option<std::sync::Arc<[u8]>>,
     #[cfg(feature = "quic")]
     pub(crate) path: Option<quinn::Connection>,
     /// Protocol type
@@ -59,6 +62,8 @@ impl Default for ConnectionInfo {
             local_addr: "0.0.0.0:0".parse().unwrap(),
             peer_addr: "0.0.0.0:0".parse().unwrap(),
             ingress: None,
+            #[cfg(feature = "tcp-tls")]
+            tcp_peer_certificate: None,
             #[cfg(feature = "quic")]
             path: None,
             protocol: "tcp".to_string(),

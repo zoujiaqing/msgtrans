@@ -56,6 +56,9 @@ pub struct TcpServerConfig {
     /// and no plaintext fallback.
     #[cfg(feature = "tcp-tls")]
     pub(crate) cert_pem: Option<String>,
+    #[cfg(feature = "tcp-tls")]
+    #[serde(default)]
+    pub(crate) client_ca: Option<String>,
     /// TLS private key (PEM). See the note on the struct about redaction.
     #[cfg(feature = "tcp-tls")]
     #[serde(default, skip_serializing)]
@@ -99,6 +102,8 @@ impl Default for TcpServerConfig {
             before_tls: None,
             #[cfg(feature = "tcp-tls")]
             cert_pem: None,
+            #[cfg(feature = "tcp-tls")]
+            client_ca: None,
             #[cfg(feature = "tcp-tls")]
             key_pem: None,
             nodelay: true,
@@ -234,10 +239,17 @@ impl TcpServerConfig {
         self
     }
 
+    /// Require a client certificate issued by one of these PEM roots.
+    #[cfg(feature = "tcp-tls")]
+    pub fn require_client_ca_pem(mut self, roots: impl Into<String>) -> Self {
+        self.client_ca = Some(roots.into());
+        self
+    }
+
     /// Whether this listener will negotiate TLS.
     #[cfg(feature = "tcp-tls")]
     pub fn is_tls_enabled(&self) -> bool {
-        self.cert_pem.is_some() && self.key_pem.is_some()
+        self.client_ca.is_some() || self.cert_pem.is_some() || self.key_pem.is_some()
     }
 
     /// Build configuration

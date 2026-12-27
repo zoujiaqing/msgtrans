@@ -10,7 +10,23 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "tcp", feature = "websocket", feature = "quic"))]
 use std::time::Duration;
 
-/// TCP客户端配置
+#[cfg(feature = "tcp-tls")]
+type PeerCheck = std::sync::Arc<dyn Fn(&[u8]) -> bool + Send + Sync>;
+#[cfg(feature = "tcp-tls")]
+#[derive(Clone)]
+pub(crate) struct ClientIdentity {
+    pub cert: String,
+    pub key: String,
+    pub verify: Option<PeerCheck>,
+}
+
+#[cfg(feature = "tcp-tls")]
+impl std::fmt::Debug for ClientIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ClientIdentity([REDACTED])")
+    }
+}
+
 #[cfg(feature = "tcp")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TcpClientConfig {
@@ -35,6 +51,9 @@ pub struct TcpClientConfig {
     /// PEM 根证书集合。启用证书链与主机名校验，不能同时配置 pin。
     #[cfg(feature = "tcp-tls")]
     pub(crate) ca_bundle: Option<String>,
+    #[cfg(feature = "tcp-tls")]
+    #[serde(skip)]
+    pub(crate) identity: Option<std::sync::Arc<ClientIdentity>>,
     /// TLS SNI / 证书校验用的服务器名。裸 IP 部署时填 IP 字面量即可——
     /// pinning 认的是公钥，不是名字。
     #[cfg(feature = "tcp-tls")]
@@ -52,6 +71,8 @@ impl Default for TcpClientConfig {
             local_bind_address: None,
             #[cfg(feature = "tcp-tls")]
             ca_bundle: None,
+            #[cfg(feature = "tcp-tls")]
+            identity: None,
             #[cfg(feature = "tcp-tls")]
             spki_pins: Vec::new(),
             #[cfg(feature = "tcp-tls")]
@@ -150,10 +171,33 @@ impl TcpClientConfig {
         self
     }
 
+    /// Present a client certificate after validating the server with a trusted CA.
+    /// The private key is never serialized. Reapply after loading a configuration.
+    #[cfg(feature = "tcp-tls")]
+    pub fn client_identity_pem(mut self, chain: impl Into<String>, key: impl Into<String>) -> Self {
+        self.identity = Some(std::sync::Arc::new(ClientIdentity {
+            cert: chain.into(),
+            key: key.into(),
+            verify: None,
+        }));
+        self
+    }
+
+    /// Require an additional leaf identity check after normal CA and SAN verification.
+    #[cfg(feature = "tcp-tls")]
+    pub fn verify_peer_identity(
+        mut self,
+        check: impl Fn(&[u8]) -> bool + Send + Sync + 'static,
+    ) -> Result<Self, &'static str> {
+        let id = self.identity.as_mut().ok_or("client identity required")?;
+        std::sync::Arc::make_mut(id).verify = Some(std::sync::Arc::new(check));
+        Ok(self)
+    }
+
     /// Whether TLS is required.
     #[cfg(feature = "tcp-tls")]
     pub fn is_tls_enabled(&self) -> bool {
-        self.ca_bundle.is_some() || !self.spki_pins.is_empty()
+        self.identity.is_some() || self.ca_bundle.is_some() || !self.spki_pins.is_empty()
     }
 
     /// 构建配置（验证并返回）

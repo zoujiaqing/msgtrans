@@ -485,6 +485,17 @@ impl<C> TcpAdapter<C> {
         let peer_addr = stream.peer_addr()?;
 
         let mut connection_info = ConnectionInfo::default();
+        #[cfg(feature = "tcp-tls")]
+        {
+            let chain = match &stream {
+                MaybeTlsStream::ServerTls(s) => s.get_ref().1.peer_certificates(),
+                MaybeTlsStream::ClientTls(s) => s.get_ref().1.peer_certificates(),
+                MaybeTlsStream::Plain(_) => None,
+            };
+            connection_info.tcp_peer_certificate = chain
+                .and_then(|c| c.first())
+                .map(|c| std::sync::Arc::from(c.as_ref()));
+        }
         connection_info.local_addr = local_addr;
         connection_info.peer_addr = peer_addr;
         connection_info.protocol = "tcp".to_string();
@@ -749,6 +760,11 @@ impl TcpAdapter<TcpClientConfig> {
         ))
         .with_safe_default_protocol_versions()
         .map_err(|e| TcpError::Config(format!("TLS versions: {e}")))?;
+        if config.identity.is_some() && config.ca_bundle.is_none() {
+            return Err(TcpError::Config(
+                "client identity requires trusted CA roots".into(),
+            ));
+        }
         let tls_config = if let Some(pem) = &config.ca_bundle {
             if !config.spki_pins.is_empty() {
                 return Err(TcpError::Config("choose one TLS trust policy".into()));
@@ -771,8 +787,20 @@ impl TcpAdapter<TcpClientConfig> {
             tls_config
                 .dangerous()
                 .with_custom_certificate_verifier(std::sync::Arc::new(verifier))
-        }
-        .with_no_client_auth();
+        };
+        let tls_config = if let Some(identity) = &config.identity {
+            let certs = rustls_pemfile::certs(&mut identity.cert.as_bytes())
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| TcpError::Config("invalid client certificate".into()))?;
+            let key = rustls_pemfile::private_key(&mut identity.key.as_bytes())
+                .map_err(|_| TcpError::Config("invalid client key".into()))?
+                .ok_or_else(|| TcpError::Config("missing client key".into()))?;
+            tls_config
+                .with_client_auth_cert(certs, key)
+                .map_err(|_| TcpError::Config("invalid client identity".into()))?
+        } else {
+            tls_config.with_no_client_auth()
+        };
 
         // 裸 IP 部署下 SNI 只是形式：pinning 认公钥不认名字。
         let name = config
@@ -792,6 +820,17 @@ impl TcpAdapter<TcpClientConfig> {
                 TcpError::Config(message)
             }
         })?;
+        if let Some(check) = config.identity.as_ref().and_then(|id| id.verify.as_ref()) {
+            if !tls
+                .get_ref()
+                .1
+                .peer_certificates()
+                .and_then(|chain| chain.first())
+                .is_some_and(|leaf| check(leaf.as_ref()))
+            {
+                return Err(TcpError::TlsRejected("peer identity mismatch".into()));
+            }
+        }
         tracing::debug!("[TLS] client handshake complete, peer verified");
         Ok(MaybeTlsStream::ClientTls(Box::new(tls)))
     }
@@ -994,10 +1033,27 @@ fn build_tls_acceptor(config: &TcpServerConfig) -> Result<tokio_rustls::TlsAccep
         rustls::crypto::ring::default_provider(),
     ))
     .with_safe_default_protocol_versions()
-    .map_err(|e| TcpError::Config(format!("TLS versions: {e}")))?
-    .with_no_client_auth()
-    .with_single_cert(certs, key)
-    .map_err(|e| TcpError::Config(format!("TLS configuration error: {e}")))?;
+    .map_err(|e| TcpError::Config(format!("TLS versions: {e}")))?;
+    let tls_config = if let Some(pem) = &config.client_ca {
+        let mut roots = rustls::RootCertStore::empty();
+        for cert in rustls_pemfile::certs(&mut pem.as_bytes()) {
+            roots
+                .add(cert.map_err(|_| TcpError::Config("invalid client CA PEM".into()))?)
+                .map_err(|_| TcpError::Config("invalid client CA".into()))?;
+        }
+        let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+            std::sync::Arc::new(roots),
+            std::sync::Arc::new(rustls::crypto::ring::default_provider()),
+        )
+        .build()
+        .map_err(|e| TcpError::Config(format!("client CA: {e}")))?;
+        tls_config.with_client_cert_verifier(verifier)
+    } else {
+        tls_config.with_no_client_auth()
+    };
+    let tls_config = tls_config
+        .with_single_cert(certs, key)
+        .map_err(|e| TcpError::Config(format!("TLS configuration error: {e}")))?;
 
     Ok(tokio_rustls::TlsAcceptor::from(std::sync::Arc::new(
         tls_config,

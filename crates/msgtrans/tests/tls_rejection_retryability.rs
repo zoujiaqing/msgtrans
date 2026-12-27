@@ -159,3 +159,85 @@ async fn tcp_nothing_listening_stays_retryable() {
         "a refused connection must stay retryable: {err:?}"
     );
 }
+
+#[cfg(feature = "tcp-tls")]
+#[tokio::test]
+async fn mutual_tls_requires_trusted_client_and_checks_server_identity() {
+    use msgtrans::{RequestOptions, TcpClientConfig, TcpServerConfig};
+    use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
+    let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    let ca = CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap();
+    let leaf = |expired| {
+        let k = KeyPair::generate().unwrap();
+        let mut p = CertificateParams::new(vec!["localhost".into()]).unwrap();
+        if expired {
+            p.not_after = rcgen::date_time_ymd(2001, 1, 1);
+        }
+        let cert = p.signed_by(&k, &ca).unwrap();
+        (cert, k.serialize_pem())
+    };
+    let (server_cert, key) = leaf(false);
+    let addr = format!("127.0.0.1:{}", free_port(false));
+    let server = TransportServerBuilder::new()
+        .protocol(
+            TcpServerConfig::new(&addr)
+                .unwrap()
+                .cert_pem(server_cert.pem())
+                .key_pem(key)
+                .require_client_ca_pem(ca.pem()),
+        )
+        .build(Arc::new(Echo))
+        .await
+        .unwrap();
+    let srv = server.clone();
+    tokio::spawn(async move { srv.serve().await });
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let base = TcpClientConfig::new(&addr)
+        .unwrap()
+        .ca_cert_pem(ca.pem())
+        .server_name("localhost");
+    let (cert, key) = leaf(false);
+    let valid = base.clone().client_identity_pem(cert.pem(), key);
+    assert!(!format!("{valid:?}").contains("PRIVATE KEY"));
+    let der = server_cert.der().clone();
+    let (expired, expired_key) = leaf(true);
+    let (other, other_key) = cert_pair();
+    for (cfg, expected) in [
+        (base.clone(), false),
+        (
+            base.clone().client_identity_pem(expired.pem(), expired_key),
+            false,
+        ),
+        (base.client_identity_pem(other, other_key), false),
+        (valid.clone().server_name("wrong.example"), false),
+        (
+            valid.clone().verify_peer_identity(|_| false).unwrap(),
+            false,
+        ),
+        (
+            valid
+                .verify_peer_identity(move |leaf| leaf == der.as_ref())
+                .unwrap(),
+            true,
+        ),
+    ] {
+        let mut c = TransportClientBuilder::new()
+            .protocol(cfg)
+            .build()
+            .await
+            .unwrap();
+        let ok = c.connect().await.is_ok()
+            && c.request_with_options(
+                vec![7].into(),
+                RequestOptions::default()
+                    .biz_type(1)
+                    .timeout(Duration::from_secs(1)),
+            )
+            .await
+            .is_ok_and(|v| v.as_ref() == [7]);
+        let _ = c.shutdown().await;
+        assert_eq!(ok, expected);
+    }
+    server.shutdown().await;
+}
