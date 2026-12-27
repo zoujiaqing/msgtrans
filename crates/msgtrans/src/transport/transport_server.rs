@@ -1270,6 +1270,9 @@ impl TransportServer {
         };
 
         tracing::info!("[SHUTDOWN] TransportServer shutdown initiated");
+        // Capture the baseline before either the phase change or cancellation
+        // can release a supervisor on a different runtime worker.
+        let initial_sessions = self.session_tracker.len();
         // Phase transition on the CAS truth source. From Idle (never served)
         // we own the whole lifecycle and mark Stopped ourselves; from
         // Starting/Running we flip to ShuttingDown and later wait for serve's
@@ -1317,10 +1320,7 @@ impl TransportServer {
         // cancel-safe, repeatable, and it can never lose a handle because no
         // handle is ever moved into this future. Tracker emptiness proves all
         // actors and pumps ended and all permits returned.
-        let initial_sessions = self.session_tracker.len();
         let _ = tokio::time::timeout_at(deadline, self.session_tracker.wait()).await;
-        let sessions_remaining = self.session_tracker.len();
-        let sessions_closed = initial_sessions.saturating_sub(sessions_remaining);
 
         // Phase 4: infra join — wait for the owned startup/supervise task to
         // publish Stopped, which happens only after the infra tracker has
@@ -1368,7 +1368,9 @@ impl TransportServer {
             let _ = tokio::time::timeout_at(deadline, self.session_tracker.wait()).await;
         }
 
-        let sessions_remaining = self.session_tracker.len().max(self.transports.len());
+        let still_tracked = self.session_tracker.len();
+        let sessions_closed = initial_sessions.saturating_sub(still_tracked);
+        let sessions_remaining = still_tracked.max(self.transports.len());
         let permits_restored = self.max_connections == usize::MAX
             || self.connection_permits.available_permits() == self.max_connections;
         let clean = sessions_remaining == 0 && infra_stopped && permits_restored;

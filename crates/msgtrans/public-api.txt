@@ -147,6 +147,7 @@ pub msgtrans::spi::ConnectionInfo::peer_addr: core::net::socket_addr::SocketAddr
 pub msgtrans::spi::ConnectionInfo::protocol: alloc::string::String
 pub msgtrans::spi::ConnectionInfo::session_id: msgtrans::SessionId
 pub msgtrans::spi::ConnectionInfo::state: msgtrans::ConnectionState
+pub msgtrans::spi::ConnectionInfo::tcp_peer_certificate: core::option::Option<alloc::sync::Arc<[u8]>>
 impl msgtrans::ConnectionInfo
 pub fn msgtrans::ConnectionInfo::client_addr(&self) -> msgtrans::IngressAddr
 pub fn msgtrans::ConnectionInfo::connection_duration(&self) -> core::time::Duration
@@ -793,6 +794,7 @@ pub msgtrans::ConnectionInfo::peer_addr: core::net::socket_addr::SocketAddr
 pub msgtrans::ConnectionInfo::protocol: alloc::string::String
 pub msgtrans::ConnectionInfo::session_id: msgtrans::SessionId
 pub msgtrans::ConnectionInfo::state: msgtrans::ConnectionState
+pub msgtrans::ConnectionInfo::tcp_peer_certificate: core::option::Option<alloc::sync::Arc<[u8]>>
 impl msgtrans::ConnectionInfo
 pub fn msgtrans::ConnectionInfo::client_addr(&self) -> msgtrans::IngressAddr
 pub fn msgtrans::ConnectionInfo::connection_duration(&self) -> core::time::Duration
@@ -1258,6 +1260,7 @@ pub struct msgtrans::TcpClientConfig
 impl msgtrans::TcpClientConfig
 pub fn msgtrans::TcpClientConfig::build(self) -> core::result::Result<Self, msgtrans::spi::ConfigError>
 pub fn msgtrans::TcpClientConfig::ca_cert_pem<S: core::convert::Into<alloc::string::String>>(self, S) -> Self
+pub fn msgtrans::TcpClientConfig::client_identity_pem(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn msgtrans::TcpClientConfig::connect_timeout(self, core::time::Duration) -> Self
 pub fn msgtrans::TcpClientConfig::default_config() -> Self
 pub fn msgtrans::TcpClientConfig::high_performance(&str) -> core::result::Result<Self, msgtrans::spi::ConfigError>
@@ -1272,6 +1275,7 @@ pub fn msgtrans::TcpClientConfig::server_name<S: core::convert::Into<alloc::stri
 pub fn msgtrans::TcpClientConfig::spki_pins<I: core::iter::traits::collect::IntoIterator<Item = alloc::string::String>>(self, I) -> Self
 pub fn msgtrans::TcpClientConfig::target_address<A: core::convert::Into<core::net::socket_addr::SocketAddr>>(self, A) -> Self
 pub fn msgtrans::TcpClientConfig::target_str(self, &str) -> core::result::Result<Self, msgtrans::spi::ConfigError>
+pub fn msgtrans::TcpClientConfig::verify_peer_identity(self, impl core::ops::function::Fn(&[u8]) -> bool + core::marker::Send + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe + 'static) -> core::result::Result<Self, &'static str>
 impl core::clone::Clone for msgtrans::TcpClientConfig
 pub fn msgtrans::TcpClientConfig::clone(&self) -> msgtrans::TcpClientConfig
 impl core::default::Default for msgtrans::TcpClientConfig
@@ -1308,6 +1312,7 @@ pub fn msgtrans::TcpServerConfig::keepalive(self, core::option::Option<core::tim
 pub fn msgtrans::TcpServerConfig::key_pem<S: core::convert::Into<alloc::string::String>>(self, S) -> Self
 pub fn msgtrans::TcpServerConfig::new(&str) -> core::result::Result<Self, msgtrans::spi::ConfigError>
 pub fn msgtrans::TcpServerConfig::nodelay(self, bool) -> Self
+pub fn msgtrans::TcpServerConfig::require_client_ca_pem(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn msgtrans::TcpServerConfig::reuse_addr(self, bool) -> Self
 impl core::clone::Clone for msgtrans::TcpServerConfig
 pub fn msgtrans::TcpServerConfig::clone(&self) -> msgtrans::TcpServerConfig

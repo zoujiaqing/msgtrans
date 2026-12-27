@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 #[cfg(feature = "tcp-tls")]
-type PeerCheck = std::sync::Arc<dyn Fn(&[u8]) -> bool + Send + Sync>;
+type PeerCheck = std::sync::Arc<dyn Fn(&[u8]) -> bool + Send + Sync + std::panic::RefUnwindSafe>;
 #[cfg(feature = "tcp-tls")]
 #[derive(Clone)]
 pub(crate) struct ClientIdentity {
@@ -187,7 +187,7 @@ impl TcpClientConfig {
     #[cfg(feature = "tcp-tls")]
     pub fn verify_peer_identity(
         mut self,
-        check: impl Fn(&[u8]) -> bool + Send + Sync + 'static,
+        check: impl Fn(&[u8]) -> bool + Send + Sync + std::panic::RefUnwindSafe + 'static,
     ) -> Result<Self, &'static str> {
         let id = self.identity.as_mut().ok_or("client identity required")?;
         std::sync::Arc::make_mut(id).verify = Some(std::sync::Arc::new(check));
