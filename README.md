@@ -25,7 +25,92 @@
 - **Event-driven model**: fully asynchronous, non-blocking event handling
 - **Bounded backpressure**: outbound queues are bounded per connection so a slow peer cannot exhaust memory or stall a fan-out loop
 
-### 🔌 Protocols
+### Request tracing with extension headers
+
+**The MsgTrans extension header is the counterpart of an HTTP header.**
+Both carry metadata alongside a message. For example, these two requests
+carry the same trace ID and exactly the same business payload.
+
+| | HTTP | MsgTrans with the example TLV below |
+|---|---|---|
+| Metadata | `X-Trace-Id: 000102030405060708090a0b0c0d0e0f` | `ext_header = 0a 00 10 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f` |
+| Body | `{"text":"hello"}` | `{"text":"hello"}` |
+
+HTTP uses a named field here. MsgTrans lets the application choose a
+binary layout for the equivalent metadata.
+
+When designing a custom protocol over TCP, WebSocket or QUIC, reserve
+space in `ext_header` for **traceId** and other per-request metadata,
+much like HTTP headers. Changing the trace ID should leave the payload
+byte-for-byte identical. This works with existing binary formats and
+opaque or encrypted payloads.
+
+For example, a gateway can generate a random nonzero 16-byte ID for each
+logical operation. A worker reads it from `Packet::ext_header()`, logs it
+as 32 hex digits and forwards the same ID to downstream services. Keep
+the ID across retries and fan-out. Use distinct spans for each attempt.
+Concurrent requests on the same connection each have their own context.
+
+The Rust example uses the `bytes` crate. It defines a header containing
+exactly one TLV. The type is `0x0A`, followed by a two-byte big-endian
+length `00 10` and 16 value bytes. This is an example convention chosen
+by the application. MsgTrans carries opaque bytes and reserves no such tag.
+
+```rust
+use bytes::Bytes;
+use msgtrans::{Packet, RequestOptions, Responder, SendOptions, TransportClient, TransportError};
+
+fn trace_header(id: [u8; 16]) -> Option<Bytes> {
+    if id == [0; 16] { return None; }
+    let mut header = [0u8; 19];
+    header[..3].copy_from_slice(&[0x0A, 0, 16]);
+    header[3..].copy_from_slice(&id);
+    Some(Bytes::copy_from_slice(&header))
+}
+
+fn read_trace(packet: &Packet) -> Option<[u8; 16]> {
+    let value = packet.ext_header().strip_prefix(&[0x0A, 0, 16])?;
+    let id: [u8; 16] = value.try_into().ok()?;
+    (id != [0; 16]).then_some(id)
+}
+
+async fn request(client: &TransportClient, body: Bytes, header: Bytes)
+    -> Result<Bytes, TransportError>
+{
+    client.request_with_options(body, RequestOptions::new().ext_header(header)).await
+}
+
+async fn notify(client: &TransportClient, body: Bytes, header: Bytes)
+    -> Result<(), TransportError>
+{
+    client.send_with_options(body, SendOptions::new().ext_header(header)).await
+}
+
+async fn respond(reply: Responder, result: Bytes, header: Bytes)
+    -> Result<(), TransportError>
+{
+    reply.respond_with_options(result, SendOptions::new().ext_header(header)).await?;
+    Ok(())
+}
+```
+
+Pass the validated bytes returned by `trace_header(id)` to the relevant
+helper. At a trusted relay, use `read_trace(packet)` and rebuild the
+outgoing header. The response helper explicitly echoes the validated ID.
+The Rust client's `request_with_options` returns only the response payload,
+so keep the local trace context across the await.
+
+- If the protocol already uses extension headers, merge fields in its
+  negotiated layout. Reserve separate tags for a span ID or deadline.
+  Bound lengths and reject duplicate IDs. The single-field parser above
+  deliberately rejects extra bytes.
+- At an untrusted boundary, create a new internal ID. Reject malformed
+  required headers. For legacy peers that omit an optional field, start
+  a trace locally. Never use a trace ID for authorization or deduplication.
+- Test by sending the same payload twice with different IDs. Verify that
+  only the extension bytes change and concurrent replies stay correlated.
+
+## 🔌 Protocols
 
 - **TCP**: direct connections for native clients and services, with TLS when needed.
 - **WebSocket**: browsers and HTTP gateways that support WebSocket Upgrade; use WSS in production.
