@@ -2,7 +2,7 @@
 # Install the archive in a fresh consumer directory; no checkout dependency.
 set -euo pipefail
 if [ "$#" -lt 3 ] || [[ "$3" != beta && "$3" != soak ]]; then
-  echo "usage: $0 <msgtrans-2.0.0.crate> <new output directory> beta|soak [seconds]" >&2
+  echo "usage: $0 <msgtrans-2.1.0.crate> <new output directory> beta|soak [seconds]" >&2
   exit 2
 fi
 archive=$1
@@ -23,7 +23,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
-msgtrans = { path = "../msgtrans-2.0.0", version = "=2.0.0" }
+msgtrans = { path = "../msgtrans-2.1.0", version = "=2.1.0" }
 tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 rcgen = "0.14"
@@ -32,5 +32,5 @@ if [ "$mode" = beta ]; then
   echo 'beta = { package = "msgtrans", version = "=2.0.0-beta.3", default-features = false, features = ["quic"] }' >> consumer/Cargo.toml
 fi
 cd consumer
-cargo tree -i msgtrans@2.0.0
+cargo tree -i msgtrans@2.1.0
 cargo run --release -- "${4:-3600}"

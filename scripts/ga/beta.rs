@@ -71,7 +71,7 @@ async fn main() {
         client.shutdown().await.unwrap();
         assert!(ga.shutdown().await.clean);
         serve.await.unwrap();
-        println!("PASS registry 2.0.0-beta.3 client -> 2.0.0 packaged server");
+        println!("PASS registry 2.0.0-beta.3 client -> 2.1.0 packaged server");
 
         let addr = free_port();
         let beta_server = beta::TransportServerBuilder::new()
@@ -109,7 +109,7 @@ async fn main() {
         client.shutdown().await.unwrap();
         assert!(beta_server.shutdown().await.clean);
         serve.await.unwrap();
-        println!("PASS 2.0.0 packaged client -> registry 2.0.0-beta.3 server");
+        println!("PASS 2.1.0 packaged client -> registry 2.0.0-beta.3 server");
     })
     .await
     .unwrap();
