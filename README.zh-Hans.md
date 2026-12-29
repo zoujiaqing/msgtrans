@@ -25,82 +25,7 @@
 - **事件驱动模型**：全异步、非阻塞
 - **有界背压**：出站队列按连接有界，慢速对端既不会撑爆内存，也不会阻塞扇出循环
 
-### 用扩展头传递 traceId
-
-**MsgTrans 扩展头对标 HTTP Header 的能力。** 两者都能在业务正文之外携带元数据。
-例如，下面两个请求传递的是同一个 traceId，业务正文完全相同。
-
-| 对照项 | HTTP | MsgTrans（采用下文示例的 TLV 布局） |
-|---|---|---|
-| 请求头 | `X-Trace-Id: 000102030405060708090a0b0c0d0e0f` | `ext_header = 0a 00 10 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f` |
-| 业务正文 | `{"text":"hello"}` | `{"text":"hello"}` |
-
-HTTP 示例通过字段名表达含义。MsgTrans 允许应用自行约定二进制布局，表达同样的元数据。
-
-在 TCP、WebSocket 或 QUIC 上设计自定义协议时，建议像使用 HTTP Header 一样，
-在 `ext_header` 中为 **traceId** 等请求元数据预留空间。更换追踪 ID 后，
-业务 Payload 应逐字节保持一致。已有二进制消息、透传数据和加密正文都能沿用原格式。
-
-例如，网关为每次逻辑操作生成随机的非全零 16 字节 ID。下游从
-`Packet::ext_header()` 读取它，以 32 位十六进制记录日志，并在调用其他服务时
-继续传递。重试和扇出保留同一 ID，每次尝试使用独立 span。同一长连接上的并发
-请求各自保存上下文。
-
-下面的 Rust 示例依赖 `bytes`，约定扩展头只包含一个 TLV。类型为 `0x0A`，
-后接两字节大端长度 `00 10`，再接 16 字节的值。这个编号由示例应用自行约定，
-MsgTrans 只传递字节，没有为 traceId 全局保留编号。
-
-```rust
-use bytes::Bytes;
-use msgtrans::{Packet, RequestOptions, Responder, SendOptions, TransportClient, TransportError};
-
-fn trace_header(id: [u8; 16]) -> Option<Bytes> {
-    if id == [0; 16] { return None; }
-    let mut header = [0u8; 19];
-    header[..3].copy_from_slice(&[0x0A, 0, 16]);
-    header[3..].copy_from_slice(&id);
-    Some(Bytes::copy_from_slice(&header))
-}
-
-fn read_trace(packet: &Packet) -> Option<[u8; 16]> {
-    let value = packet.ext_header().strip_prefix(&[0x0A, 0, 16])?;
-    let id: [u8; 16] = value.try_into().ok()?;
-    (id != [0; 16]).then_some(id)
-}
-
-async fn request(client: &TransportClient, body: Bytes, header: Bytes)
-    -> Result<Bytes, TransportError>
-{
-    client.request_with_options(body, RequestOptions::new().ext_header(header)).await
-}
-
-async fn notify(client: &TransportClient, body: Bytes, header: Bytes)
-    -> Result<(), TransportError>
-{
-    client.send_with_options(body, SendOptions::new().ext_header(header)).await
-}
-
-async fn respond(reply: Responder, result: Bytes, header: Bytes)
-    -> Result<(), TransportError>
-{
-    reply.respond_with_options(result, SendOptions::new().ext_header(header)).await?;
-    Ok(())
-}
-```
-
-将 `trace_header(id)` 返回的有效字节传给对应函数。可信中继通过
-`read_trace(packet)` 取出 ID，重新构造下一跳的扩展头。响应示例显式回传
-已校验的 ID。Rust 客户端的 `request_with_options` 只返回响应正文，
-调用方应在等待响应期间保留本次请求的追踪上下文。
-
-- 已有扩展头时，按协商好的布局合并字段。可为 spanId、剩余超时预算分别预留编号。
-  限制长度并拒绝重复 ID。上面的单字段解析器会拒绝多余字节。
-- 经过不可信入口时重新生成内部 ID。必填头格式错误应拒绝，兼容旧端时可对缺失的
-  可选字段补建追踪。不得用 traceId 鉴权或去重。
-- 测试时用不同 ID 发送两次相同的正文，确认只有扩展头字节发生变化，并检查并发
-  回包是否关联到各自的请求。
-
-## 🔌 协议
+### 🔌 协议
 
 - **TCP**：适合可直连的原生客户端和服务间通信，按需启用 TLS。
 - **WebSocket**：适合浏览器和支持 WebSocket Upgrade 的 HTTP 网关，生产环境使用 WSS。
@@ -367,6 +292,97 @@ let response = client.request(b"Get user data").await?;
 println!("收到 {} 字节", response.len());
 # Ok(()) }
 ```
+
+## 用扩展头传递用户协议版本、语言、时区和 traceId
+
+**MsgTrans 扩展头对标 HTTP Header 的能力。** 使用 TCP、WebSocket 或 QUIC 时，
+可以把请求元数据放在 `ext_header` 中，业务正文始终保持为 `{"text":"hello"}`。
+
+| 元数据 | HTTP 请求头示例 | MsgTrans 扩展头示例（TLV，十六进制） |
+|---|---|---|
+| 用户自定义协议版本 | `X-Protocol-Version: 2` | `01 00 02 00 02` |
+| 偏好语言 | `Accept-Language: zh-CN` | `02 00 05` + UTF-8 编码的 `zh-CN` |
+| IANA 时区 | `X-Time-Zone: Asia/Shanghai` | `03 00 0d` + UTF-8 编码的 `Asia/Shanghai` |
+| traceId | `X-Trace-Id: 000102030405060708090a0b0c0d0e0f` | `0a 00 10` + 字节 `00 01 … 0f` |
+
+把这四项拼接到同一个 `ext_header` 中。每项依次为 1 字节编号、2 字节大端长度和值。
+编号由应用自行约定，用户协议版本与 MsgTrans 传输帧版本各自独立。以下 Rust 示例使用 `bytes` 库。
+
+```rust
+use bytes::{BufMut, Bytes, BytesMut};
+use msgtrans::{Packet, RequestOptions, Responder, SendOptions, TransportClient, TransportError};
+
+struct Meta<'a> {
+    version: u16,
+    language: &'a str,
+    time_zone: &'a str,
+    trace_id: [u8; 16],
+}
+
+fn encode(m: &Meta<'_>) -> Option<Bytes> {
+    if m.version == 0 || m.trace_id == [0; 16] { return None; }
+    let mut out = BytesMut::new();
+    let version = m.version.to_be_bytes();
+    for (tag, value) in [(1, version.as_slice()), (2, m.language.as_bytes()),
+                         (3, m.time_zone.as_bytes()), (10, m.trace_id.as_slice())] {
+        if !(1..=64).contains(&value.len()) { return None; }
+        out.put_u8(tag);
+        out.put_u16(value.len() as u16);
+        out.extend_from_slice(value);
+    }
+    Some(out.freeze())
+}
+
+fn decode(packet: &Packet) -> Option<Meta<'_>> {
+    let mut input = packet.ext_header();
+    let mut fields = [None; 11];
+    if input.len() > 256 { return None; }
+    while !input.is_empty() {
+        let (&tag, rest) = input.split_first()?;
+        let n = u16::from_be_bytes(rest.get(..2)?.try_into().ok()?) as usize;
+        if !(1..=64).contains(&n) { return None; }
+        let (value, tail) = rest[2..].split_at_checked(n)?;
+        input = tail;
+        if matches!(tag, 1 | 2 | 3 | 10) && fields[tag as usize].replace(value).is_some() {
+            return None;
+        }
+    }
+    let meta = Meta {
+        version: u16::from_be_bytes(fields[1]?.try_into().ok()?),
+        language: std::str::from_utf8(fields[2]?).ok()?,
+        time_zone: std::str::from_utf8(fields[3]?).ok()?,
+        trace_id: fields[10]?.try_into().ok()?,
+    };
+    (meta.version != 0 && meta.trace_id != [0; 16]).then_some(meta)
+}
+async fn request(client: &TransportClient, body: Bytes, header: Bytes)
+    -> Result<Bytes, TransportError>
+{
+    client.request_with_options(body, RequestOptions::new().ext_header(header)).await
+}
+
+async fn notify(client: &TransportClient, body: Bytes, header: Bytes)
+    -> Result<(), TransportError>
+{
+    client.send_with_options(body, SendOptions::new().ext_header(header)).await
+}
+
+async fn respond(reply: Responder, result: Bytes, header: Bytes)
+    -> Result<(), TransportError>
+{
+    reply.respond_with_options(result, SendOptions::new().ext_header(header)).await?;
+    Ok(())
+}
+```
+
+把 `encode(&meta)` 返回的有效字节传给请求或单向消息函数，接收端通过 `decode(packet)`
+读取。使用前检查协议版本是否已协商、语言和时区是否受支持。示例要求四项齐全并跳过未知编号。
+兼容旧端时可为允许缺省的字段定义默认值。中继转发时保留其他扩展字段。
+
+可信入口为每次逻辑操作生成随机的非全零 traceId，重试和跨服务调用保留同一 ID，
+每次尝试使用独立 span。响应可通过自己的扩展头回传已校验的 traceId。
+Rust 客户端的 `request_with_options` 只返回正文，调用方等待响应时应保留本次请求上下文。
+禁止用 traceId 鉴权或去重。测试时只更换元数据，确认业务正文逐字节不变。
 
 ## 🔌 协议扩展
 
