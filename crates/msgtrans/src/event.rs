@@ -90,10 +90,10 @@ impl ClientEvent {
                     }
                     _ => {
                         // OneWay and Response packets are plain messages.
-                        let ext = if packet.ext_header.is_empty() {
+                        let ext = if packet.metadata.is_empty() {
                             None
                         } else {
-                            Some(packet.ext_header.to_vec())
+                            Some(packet.metadata.to_vec())
                         };
                         Some(ClientEvent::Message(ClientMessage::new(
                             None,
@@ -156,7 +156,7 @@ pub struct ClientMessage {
     peer: Option<SessionId>,
     message_id: u32,
     biz_type: u8,
-    ext_header: Option<Vec<u8>>,
+    metadata: Option<Vec<u8>>,
     data: Bytes,
 }
 
@@ -165,14 +165,14 @@ impl ClientMessage {
         peer: Option<SessionId>,
         message_id: u32,
         biz_type: u8,
-        ext_header: Option<Vec<u8>>,
+        metadata: Option<Vec<u8>>,
         data: impl Into<Bytes>,
     ) -> Self {
         Self {
             peer,
             message_id,
             biz_type,
-            ext_header,
+            metadata,
             data: data.into(),
         }
     }
@@ -189,9 +189,14 @@ impl ClientMessage {
     pub fn biz_type(&self) -> u8 {
         self.biz_type
     }
-    /// Extension header, if any.
+    /// Metadata, if any.
+    pub fn metadata(&self) -> Option<&[u8]> {
+        self.metadata.as_deref()
+    }
+
+    /// Compatibility alias for [`Self::metadata`].
     pub fn ext_header(&self) -> Option<&[u8]> {
-        self.ext_header.as_deref()
+        self.metadata()
     }
     /// Payload bytes.
     pub fn payload(&self) -> &Bytes {
@@ -230,7 +235,7 @@ pub struct ClientRequest {
     peer: Option<SessionId>,
     message_id: u32,
     biz_type: u8,
-    ext_header: Option<Vec<u8>>,
+    metadata: Option<Vec<u8>>,
     data: Bytes,
     responder: ResponderFn,
     /// The registry that owns this request's lifecycle, and the unforgeable
@@ -247,7 +252,7 @@ impl ClientRequest {
         peer: Option<SessionId>,
         message_id: u32,
         biz_type: u8,
-        ext_header: Option<Vec<u8>>,
+        metadata: Option<Vec<u8>>,
         data: impl Into<Bytes>,
         responder: ResponderFn,
         registry: Arc<RequestRegistry>,
@@ -257,7 +262,7 @@ impl ClientRequest {
             peer,
             message_id,
             biz_type,
-            ext_header,
+            metadata,
             data: data.into(),
             responder,
             registry,
@@ -277,9 +282,14 @@ impl ClientRequest {
     pub fn biz_type(&self) -> u8 {
         self.biz_type
     }
-    /// Extension header, if any.
+    /// Metadata, if any.
+    pub fn metadata(&self) -> Option<&[u8]> {
+        self.metadata.as_deref()
+    }
+
+    /// Compatibility alias for [`Self::metadata`].
     pub fn ext_header(&self) -> Option<&[u8]> {
-        self.ext_header.as_deref()
+        self.metadata()
     }
     /// Request payload bytes.
     pub fn payload(&self) -> &Bytes {
@@ -314,7 +324,7 @@ impl ClientRequest {
     }
 
     /// Respond with explicit [`crate::SendOptions`] — same guarantees as
-    /// [`Self::respond`], plus response-side compression / ext header /
+    /// [`Self::respond`], plus response-side compression / metadata /
     /// `biz_type` override.
     ///
     /// `biz_type: None` inherits the request's `biz_type`. A compression

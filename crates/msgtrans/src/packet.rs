@@ -115,12 +115,12 @@ impl FramePolicy {
 /// never "keep waiting for more bytes".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecodeLimits {
-    /// Maximum total frame size in bytes (fixed header + ext header + payload).
+    /// Maximum total frame size in bytes (fixed header + metadata + payload).
     pub max_frame_size: usize,
     /// Maximum payload size in bytes. Checked from the fixed header alone, so
     /// an oversized frame is refused BEFORE its payload is awaited/buffered.
     pub max_payload_size: usize,
-    /// Maximum extension header size in bytes (the wire field is u16, so
+    /// Maximum metadata size in bytes (the wire field is u16, so
     /// values above 65535 cannot occur; a tighter cap rejects earlier).
     pub max_ext_header_size: usize,
 }
@@ -129,7 +129,7 @@ pub struct DecodeLimits {
 pub const DEFAULT_MAX_FRAME_SIZE: usize = 16 * 1024 * 1024;
 
 /// The fixed header is 16 bytes (see `WIRE_FORMAT.md`). Named here so the
-/// framing caps can be derived from payload/ext-header caps instead of being
+/// framing caps can be derived from payload/metadata caps instead of being
 /// three independent numbers that can disagree.
 pub(crate) const FIXED_HEADER_SIZE: usize = 16;
 
@@ -218,8 +218,8 @@ impl Default for ReservedFlags {
 /// 16-byte fixed header - optimized field order
 /// Fixed-size wire header metadata.
 ///
-/// 2.0: the redundant `ext_header_len`/`payload_len` fields were REMOVED — they
-/// are derived from the actual `ext_header`/`payload` at encode time, so the
+/// 2.0: the redundant `metadata_length`/`payload_len` fields were REMOVED — they
+/// are derived from the actual `metadata`/`payload` at encode time, so the
 /// header can no longer disagree with the body it describes (the old public
 /// fields let a caller truncate a length while the body kept its full bytes,
 /// producing a frame the strict decoder rejected). Internal-only; the public
@@ -249,20 +249,20 @@ impl FixedHeader {
 
     /// Serialize to 16 wire bytes, with the two length fields supplied by the
     /// caller from the ACTUAL body lengths (validated by `Packet::try_encode`).
-    pub fn to_bytes(&self, ext_header_len: u16, payload_len: u32) -> [u8; 16] {
+    pub fn to_bytes(&self, metadata_length: u16, payload_len: u32) -> [u8; 16] {
         let mut bytes = [0u8; 16];
         bytes[0] = self.version;
         bytes[1] = u8::from(self.compression);
         bytes[2] = u8::from(self.packet_type);
         bytes[3] = self.biz_type;
         bytes[4..8].copy_from_slice(&self.message_id.to_be_bytes());
-        bytes[8..10].copy_from_slice(&ext_header_len.to_be_bytes());
+        bytes[8..10].copy_from_slice(&metadata_length.to_be_bytes());
         bytes[10..14].copy_from_slice(&payload_len.to_be_bytes());
         bytes[14..16].copy_from_slice(&self.reserved.raw().to_be_bytes());
         bytes
     }
 
-    /// Parse the 16-byte header, returning it alongside the declared ext-header
+    /// Parse the 16-byte header, returning it alongside the declared metadata
     /// and payload lengths (the caller uses them to bound the body).
     pub fn from_bytes(bytes: &[u8]) -> Result<(Self, u16, u32), PacketError> {
         if bytes.len() < 16 {
@@ -279,7 +279,7 @@ impl FixedHeader {
         let biz_type = bytes[3];
 
         let message_id = u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
-        let ext_header_len = u16::from_be_bytes([bytes[8], bytes[9]]);
+        let metadata_length = u16::from_be_bytes([bytes[8], bytes[9]]);
         let payload_len = u32::from_be_bytes([bytes[10], bytes[11], bytes[12], bytes[13]]);
         let reserved = ReservedFlags::from_raw(u16::from_be_bytes([bytes[14], bytes[15]]));
 
@@ -292,7 +292,7 @@ impl FixedHeader {
                 message_id,
                 reserved,
             },
-            ext_header_len,
+            metadata_length,
             payload_len,
         ))
     }
@@ -304,9 +304,9 @@ pub struct Packet {
     /// Fixed header metadata. Crate-internal; external access is via the
     /// accessor methods (`message_id()`, `packet_type()`, `biz_type()`, ...).
     pub(crate) header: FixedHeader,
-    /// Extension header. `Bytes` so `decode_one_from` can slice it from an
+    /// Metadata. `Bytes` so `decode_one_from` can slice it from an
     /// owned buffer and encoding can hand it over without a copy.
-    pub(crate) ext_header: Bytes,
+    pub(crate) metadata: Bytes,
     /// Payload data. `Bytes` so `decode_one_from` slices it from an owned
     /// buffer (zero-copy) and encoding hands the buffer over without a copy.
     /// The borrowed `decode_one`/`from_bytes` path copies the body out.
@@ -316,7 +316,7 @@ pub struct Packet {
 /// The validated on-wire layout of one frame (header + body ranges).
 struct FrameLayout {
     header: FixedHeader,
-    ext_header_len: u16,
+    metadata_length: u16,
     payload_len: u32,
     ext_end: usize,
     total: usize,
@@ -327,7 +327,7 @@ impl Packet {
     pub fn new(packet_type: PacketType, message_id: u32) -> Self {
         Self {
             header: FixedHeader::new(packet_type, message_id),
-            ext_header: Bytes::new(),
+            metadata: Bytes::new(),
             payload: Bytes::new(),
         }
     }
@@ -375,10 +375,15 @@ impl Packet {
         self.header.packet_type = packet_type;
     }
 
-    /// Set extension header. Oversized values are rejected at `try_encode`,
+    /// Set metadata. Oversized values are rejected at `try_encode`,
     /// never silently truncated (the 1.x `as u16` cast is gone).
-    pub fn set_ext_header(&mut self, ext_header: impl Into<Bytes>) {
-        self.ext_header = ext_header.into();
+    pub fn set_metadata(&mut self, metadata: impl Into<Bytes>) {
+        self.metadata = metadata.into();
+    }
+
+    /// Compatibility alias for [`Self::set_metadata`].
+    pub fn set_ext_header(&mut self, metadata: impl Into<Bytes>) {
+        self.set_metadata(metadata)
     }
 
     /// Set compression type
@@ -471,13 +476,13 @@ impl Packet {
 
     /// The single, fallible encoder: serialize to wire `Bytes`.
     ///
-    /// The header's length fields are written from the ACTUAL `ext_header`/
-    /// `payload` lengths, and an ext header above `u16::MAX` or a payload above
+    /// The header's length fields are written from the ACTUAL `metadata`/
+    /// `payload` lengths, and metadata above `u16::MAX` or a payload above
     /// `u32::MAX` is a hard [`PacketError::FrameTooLarge`] — never a silent
     /// truncation that would desync the header from the body. This is the only
     /// public encoding entry point (the infallible 1.x `to_bytes` is gone).
     pub fn try_encode(&self) -> Result<Bytes, PacketError> {
-        let ext_len = self.ext_header.len();
+        let ext_len = self.metadata.len();
         if ext_len > u16::MAX as usize {
             return Err(PacketError::FrameTooLarge {
                 declared: ext_len as u64,
@@ -494,8 +499,8 @@ impl Packet {
 
         let mut buf = BytesMut::with_capacity(16 + ext_len + payload_len);
         buf.extend_from_slice(&self.header.to_bytes(ext_len as u16, payload_len as u32));
-        if !self.ext_header.is_empty() {
-            buf.extend_from_slice(&self.ext_header);
+        if !self.metadata.is_empty() {
+            buf.extend_from_slice(&self.metadata);
         }
         buf.extend_from_slice(&self.payload);
         Ok(buf.freeze())
@@ -556,7 +561,7 @@ impl Packet {
         let Some(layout) = Self::frame_layout(bytes, limits)? else {
             return Ok(None);
         };
-        let ext_header = if layout.ext_header_len > 0 {
+        let metadata = if layout.metadata_length > 0 {
             Bytes::copy_from_slice(&bytes[16..layout.ext_end])
         } else {
             Bytes::new()
@@ -569,7 +574,7 @@ impl Packet {
         Ok(Some((
             Self {
                 header: layout.header,
-                ext_header,
+                metadata,
                 payload,
             },
             layout.total,
@@ -581,7 +586,7 @@ impl Packet {
     ///
     /// Semantics match [`Self::decode_one`]: `Ok(Some((packet, consumed)))`,
     /// `Ok(None)` when more bytes are needed, `Err` on an invalid/oversized
-    /// frame. The returned packet's `ext_header`/`payload` are `Bytes` slices
+    /// frame. The returned packet's `metadata`/`payload` are `Bytes` slices
     /// that share `buf`'s allocation (ref-counted), so no payload copy occurs.
     pub fn decode_one_from(
         buf: &Bytes,
@@ -590,7 +595,7 @@ impl Packet {
         let Some(layout) = Self::frame_layout(buf, limits)? else {
             return Ok(None);
         };
-        let ext_header = if layout.ext_header_len > 0 {
+        let metadata = if layout.metadata_length > 0 {
             buf.slice(16..layout.ext_end)
         } else {
             Bytes::new()
@@ -603,7 +608,7 @@ impl Packet {
         Ok(Some((
             Self {
                 header: layout.header,
-                ext_header,
+                metadata,
                 payload,
             },
             layout.total,
@@ -653,13 +658,13 @@ impl Packet {
         }
         // Parse fixed header (validates version, packet_type, compression) and
         // the two declared body lengths (no longer stored in the header).
-        let (header, ext_header_len, payload_len) = FixedHeader::from_bytes(&bytes[0..16])?;
+        let (header, metadata_length, payload_len) = FixedHeader::from_bytes(&bytes[0..16])?;
 
         // Length arithmetic in u64: the declared lengths are attacker-
         // controlled, and `16 + ext + payload` in usize wraps on 32-bit
         // targets for payload_len near u32::MAX (reversed slice range =>
         // panic). u64 cannot overflow here (16 + u16::MAX + u32::MAX).
-        let declared = 16u64 + ext_header_len as u64 + payload_len as u64;
+        let declared = 16u64 + metadata_length as u64 + payload_len as u64;
         // All limits are enforced from the fixed header alone, BEFORE any
         // Ok(None): a frame that must never be accepted is refused up front,
         // not buffered toward its declared size first. Hard errors, not
@@ -670,9 +675,9 @@ impl Packet {
                 limit: limits.max_payload_size,
             });
         }
-        if ext_header_len as usize > limits.max_ext_header_size {
+        if metadata_length as usize > limits.max_ext_header_size {
             return Err(PacketError::FrameTooLarge {
-                declared: ext_header_len as u64,
+                declared: metadata_length as u64,
                 limit: limits.max_ext_header_size,
             });
         }
@@ -684,13 +689,13 @@ impl Packet {
         }
         // Fits in usize: bounded by max_frame_size, which is a usize.
         let total = declared as usize;
-        let ext_end = 16 + ext_header_len as usize;
+        let ext_end = 16 + metadata_length as usize;
         if bytes.len() < total {
             return Ok(None);
         }
         Ok(Some(FrameLayout {
             header,
-            ext_header_len,
+            metadata_length,
             payload_len,
             ext_end,
             total,
@@ -733,19 +738,29 @@ impl Packet {
         self.payload
     }
 
-    /// Extension header bytes (empty when absent).
-    pub fn ext_header(&self) -> &[u8] {
-        &self.ext_header
+    /// Metadata bytes (empty when absent).
+    pub fn metadata(&self) -> &[u8] {
+        &self.metadata
     }
 
-    /// Extension header size.
+    /// Compatibility alias for [`Self::metadata`].
+    pub fn ext_header(&self) -> &[u8] {
+        self.metadata()
+    }
+
+    /// Metadata size.
+    pub fn metadata_length(&self) -> usize {
+        self.metadata.len()
+    }
+
+    /// Compatibility alias for [`Self::metadata_length`].
     pub fn ext_header_len(&self) -> usize {
-        self.ext_header.len()
+        self.metadata_length()
     }
 
     /// Get total size
     pub fn total_len(&self) -> usize {
-        16 + self.ext_header.len() + self.payload.len()
+        16 + self.metadata.len() + self.payload.len()
     }
 
     /// Get string representation of payload (if valid UTF-8)
@@ -1016,7 +1031,7 @@ mod tests {
                 if declared == 1024 * 1024 + 1 && limit == 1024 * 1024
         ));
 
-        // Ext header over its own cap is likewise refused from the header
+        // Metadata over its own cap is likewise refused from the header
         // (the wire field is u16, so the cap must be below 65535 to bite).
         let mut header_only = Packet::one_way(1, Vec::new())
             .try_encode()
@@ -1109,13 +1124,13 @@ mod tests {
     #[test]
     fn test_packet_with_ext_header() {
         let mut packet = Packet::response(789, "response data");
-        packet.set_ext_header(b"extension".to_vec());
+        packet.set_metadata(b"extension".to_vec());
 
         let bytes = packet.try_encode().unwrap();
         let recovered = Packet::from_bytes(&bytes).unwrap();
 
         assert_eq!(packet, recovered);
-        assert_eq!(recovered.ext_header(), b"extension");
+        assert_eq!(recovered.metadata(), b"extension");
     }
 
     #[test]
@@ -1246,7 +1261,7 @@ mod tests {
         assert_eq!(bytes[6], 0x56);
         assert_eq!(bytes[7], 0x78);
 
-        // ext_header_len at bytes 8-9
+        // metadata_length at bytes 8-9
         assert_eq!(bytes[8], 0x00);
         assert_eq!(bytes[9], 0x00);
 
@@ -1281,7 +1296,7 @@ mod tests {
         packet.set_fragmented(true);
         packet.set_priority(true);
         packet.set_route_tag(true);
-        packet.set_ext_header(b"complex_ext_header".to_vec());
+        packet.set_metadata(b"complex_ext_header".to_vec());
         packet.set_payload(b"complex_payload_data_for_testing".to_vec());
 
         // Packet serialization

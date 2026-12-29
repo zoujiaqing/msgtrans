@@ -58,7 +58,7 @@ generation), closing the message-ID reuse (ABA) window by construction.
 
 ## 2. `Packet` fields are private; encoding is fallible
 
-`Packet.{header, ext_header, payload}` are private. Use accessors:
+`Packet.{header, metadata, payload}` are private. Use accessors:
 
 | 1.x field access            | 2.0 accessor                    |
 |-----------------------------|---------------------------------|
@@ -69,7 +69,7 @@ generation), closing the message-ID reuse (ABA) window by construction.
 | `p.header.reserved`         | `p.reserved()`                  |
 | `&p.payload`                | `p.payload()` (`&Bytes`)        |
 | `p.payload` (move)          | `p.into_payload()` (`Bytes`)    |
-| `&p.ext_header`             | `p.ext_header()` (`&[u8]`)      |
+| `&p.ext_header`             | `p.metadata()` (`&[u8]`)      |
 | `p.to_bytes()`              | `p.try_encode()?` (`Result`)    |
 
 Encoding is the single fallible entry point `Packet::try_encode() ->
@@ -77,7 +77,7 @@ Result<Bytes, PacketError>`. An ext header over `u16::MAX` or a payload over
 `u32::MAX` is a `FrameTooLarge` error instead of the 1.x silent truncation that
 produced a self-inconsistent frame. `to_bytes()`/`encode_to_vec()` are removed.
 
-`ext_header` is now `Bytes`; `set_ext_header` takes `impl Into<Bytes>`.
+`metadata` is now `Bytes`. `set_metadata` takes `impl Into<Bytes>`.
 `FixedHeader` is no longer public (its length fields are derived at encode).
 
 ## 3. Strict codec by default

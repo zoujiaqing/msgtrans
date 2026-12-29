@@ -90,7 +90,7 @@ struct OptimizedReadBuffer {
     pool: Arc<OptimizedMemoryPool>,
     buffer_tier: BufferSize,
     /// The caps this connection was configured with. TCP used to hardcode its
-    /// own (1 MiB payload, 64 KiB ext header) with no way to change them, so a
+    /// own (1 MiB payload, 64 KiB metadata) with no way to change them, so a
     /// message that WebSocket and QUIC accepted was rejected here.
     decode: crate::packet::DecodeLimits,
 }
@@ -151,7 +151,7 @@ impl OptimizedReadBuffer {
     /// - version must be 1
     /// - compression must be 0-2
     /// - packet_type must be 0-2
-    /// - payload_len / ext_header_len must be within this connection's
+    /// - payload_len / metadata_length must be within this connection's
     ///   configured [`crate::packet::DecodeLimits`]
     fn is_valid_header_at(&self, offset: usize) -> bool {
         if self.buffer.len() < offset + FIXED_HEADER_SIZE {
@@ -180,9 +180,9 @@ impl OptimizedReadBuffer {
 
         // biz_type (header[3]) can be any value 0-255, no validation needed
 
-        // Validate ext_header_len
-        let ext_header_len = u16::from_be_bytes([header[8], header[9]]) as usize;
-        if ext_header_len > self.decode.max_ext_header_size {
+        // Validate metadata_length
+        let metadata_length = u16::from_be_bytes([header[8], header[9]]) as usize;
+        if metadata_length > self.decode.max_ext_header_size {
             return false;
         }
 
@@ -661,7 +661,7 @@ impl<C> TcpAdapter<C> {
         write_half: &mut tokio::io::WriteHalf<MaybeTlsStream>,
         packet: &Packet,
     ) -> Result<(), TcpError> {
-        // Fallible encode: an unencodable packet (ext header > u16::MAX or
+        // Fallible encode: an unencodable packet (metadata > u16::MAX or
         // payload > u32::MAX) is a protocol error, not a panic.
         let packet_bytes = packet
             .try_encode()

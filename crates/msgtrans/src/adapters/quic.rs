@@ -1267,9 +1267,9 @@ mod batch_tests {
     /// RespondOutcome::Written.
     #[test]
     fn encode_failure_of_one_item_never_touches_another() {
-        // Detached packet with an ext header over u16::MAX: try_encode fails.
+        // Detached packet with metadata over u16::MAX: try_encode fails.
         let mut bad = Packet::one_way(2, b"x".to_vec());
-        bad.set_ext_header(vec![0u8; u16::MAX as usize + 1]);
+        bad.set_metadata(vec![0u8; u16::MAX as usize + 1]);
         let bad_item = Outbound {
             packet: bad,
             completion: None, // detached
@@ -1306,7 +1306,7 @@ mod batch_tests {
         let (good_item, mut good_rx) = confirmed(Packet::one_way(1, b"ok".to_vec()));
 
         let mut bad = Packet::one_way(2, b"y".to_vec());
-        bad.set_ext_header(vec![0u8; u16::MAX as usize + 1]);
+        bad.set_metadata(vec![0u8; u16::MAX as usize + 1]);
         let (bad_item, mut bad_rx) = confirmed(bad);
 
         let mut buf = bytes::BytesMut::new();

@@ -9,6 +9,9 @@
 
 > **Modern multi-protocol communication framework with a unified interface over TCP, WebSocket and QUIC**
 
+**Packet layout — Header + Metadata + Payload.**
+The 16-byte protocol header contains `metadata_length`, the number of metadata bytes that follow. When it is zero, the payload immediately follows the header.
+
 ## 🌟 Core Features
 
 ### 🏗️ Unified Architecture
@@ -312,9 +315,9 @@ println!("Got {} bytes", response.len());
 # Ok(()) }
 ```
 
-## Extension headers for protocol version, language, time zone and traceId
+## Metadata for protocol version, language, time zone and traceId
 
-**The MsgTrans extension header is the counterpart of an HTTP header.**
+**MsgTrans metadata serves the same purpose as HTTP headers.**
 Use it over TCP, WebSocket or QUIC to carry request metadata independently
 of the business payload. Both examples below send exactly `{"text":"hello"}`.
 
@@ -325,7 +328,7 @@ of the business payload. Both examples below send exactly `{"text":"hello"}`.
 | IANA time zone | `X-Time-Zone: Asia/Shanghai` | `03 00 0d` + UTF-8 `Asia/Shanghai` |
 | traceId | `X-Trace-Id: 000102030405060708090a0b0c0d0e0f` | `0a 00 10` + bytes `00 01 … 0f` |
 
-Concatenate the four fields in one `ext_header`. Each uses a one-byte tag,
+Concatenate the four fields in the `metadata` section. Each uses a one-byte tag,
 a two-byte big-endian length and the value. The application chooses these
 tags and its own version independently of MsgTrans framing. This Rust
 example uses the `bytes` crate.
@@ -356,7 +359,7 @@ fn encode(m: &Meta<'_>) -> Option<Bytes> {
 }
 
 fn decode(packet: &Packet) -> Option<Meta<'_>> {
-    let mut input = packet.ext_header();
+    let mut input = packet.metadata();
     let mut fields = [None; 11];
     if input.len() > 256 { return None; }
     while !input.is_empty() {
@@ -377,22 +380,22 @@ fn decode(packet: &Packet) -> Option<Meta<'_>> {
     };
     (meta.version != 0 && meta.trace_id != [0; 16]).then_some(meta)
 }
-async fn request(client: &TransportClient, body: Bytes, header: Bytes)
+async fn request(client: &TransportClient, body: Bytes, metadata: Bytes)
     -> Result<Bytes, TransportError>
 {
-    client.request_with_options(body, RequestOptions::new().ext_header(header)).await
+    client.request_with_options(body, RequestOptions::new().metadata(metadata)).await
 }
 
-async fn notify(client: &TransportClient, body: Bytes, header: Bytes)
+async fn notify(client: &TransportClient, body: Bytes, metadata: Bytes)
     -> Result<(), TransportError>
 {
-    client.send_with_options(body, SendOptions::new().ext_header(header)).await
+    client.send_with_options(body, SendOptions::new().metadata(metadata)).await
 }
 
-async fn respond(reply: Responder, result: Bytes, header: Bytes)
+async fn respond(reply: Responder, result: Bytes, metadata: Bytes)
     -> Result<(), TransportError>
 {
-    reply.respond_with_options(result, SendOptions::new().ext_header(header)).await?;
+    reply.respond_with_options(result, SendOptions::new().metadata(metadata)).await?;
     Ok(())
 }
 ```
@@ -405,7 +408,7 @@ your protocol permits missing fields. Preserve unrelated fields when relaying.
 
 Generate a random nonzero trace ID at the trusted ingress. Keep it across
 retries and downstream calls, with separate spans per attempt. A response
-can echo the validated trace in its own extension header. The Rust client's
+can echo the validated trace in its own metadata. The Rust client's
 `request_with_options` returns only the payload, so retain the local context
 while awaiting the reply. Never use a trace ID for authorization or deduplication.
 Test that changing only metadata leaves the payload byte-for-byte identical.

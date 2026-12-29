@@ -75,7 +75,7 @@ pub struct SendOptions {
     /// Application-layer business type ID.
     pub(crate) biz_type: Option<u8>,
     /// Extended header content (business layer encoded).
-    pub(crate) ext_header: Option<Bytes>,
+    pub(crate) metadata: Option<Bytes>,
     /// Compress the payload before sending.
     pub(crate) compression: Option<CompressionType>,
 }
@@ -91,10 +91,15 @@ impl SendOptions {
         self
     }
 
-    /// Set the extension header.
-    pub fn ext_header(mut self, ext_header: Bytes) -> Self {
-        self.ext_header = Some(ext_header);
+    /// Set the metadata.
+    pub fn metadata(mut self, metadata: Bytes) -> Self {
+        self.metadata = Some(metadata);
         self
+    }
+
+    /// Compatibility alias for [`Self::metadata`].
+    pub fn ext_header(self, metadata: Bytes) -> Self {
+        self.metadata(metadata)
     }
 
     /// Compress the payload with `compression` before it goes on the wire.
@@ -129,10 +134,15 @@ impl RequestOptions {
         self
     }
 
-    /// Set the extension header.
-    pub fn ext_header(mut self, ext_header: Bytes) -> Self {
-        self.send = self.send.ext_header(ext_header);
+    /// Set the metadata.
+    pub fn metadata(mut self, metadata: Bytes) -> Self {
+        self.send = self.send.metadata(metadata);
         self
+    }
+
+    /// Compatibility alias for [`Self::metadata`].
+    pub fn ext_header(self, metadata: Bytes) -> Self {
+        self.metadata(metadata)
     }
 
     /// Compress the request payload (see [`SendOptions::compression`]).
@@ -177,8 +187,8 @@ impl SendOptions {
         default_biz: u8,
     ) -> Result<(), crate::error::TransportError> {
         packet.set_biz_type(self.biz_type.unwrap_or(default_biz));
-        if let Some(ext) = self.ext_header.as_ref() {
-            packet.set_ext_header(ext.clone());
+        if let Some(ext) = self.metadata.as_ref() {
+            packet.set_metadata(ext.clone());
         }
         match self.compression {
             None | Some(CompressionType::None) => Ok(()),

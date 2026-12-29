@@ -37,7 +37,7 @@ impl ByteBudget {
         let size = packet
             .payload
             .len()
-            .saturating_add(packet.ext_header.len())
+            .saturating_add(packet.metadata.len())
             .max(1);
         if size > self.capacity {
             return Err(TransportError::resource_error(
@@ -52,7 +52,7 @@ impl ByteBudget {
             .acquire_many_owned(size as u32)
             .await
             .map_err(|_| TransportError::connection_error("byte budget closed", false))?;
-        if packet.ext_header.is_empty() {
+        if packet.metadata.is_empty() {
             // The common case needs only Bytes' owner allocation, not an
             // additional Arc to share a permit with an empty extension.
             packet.payload = Bytes::from_owner(ChargedBytes {
@@ -66,8 +66,8 @@ impl ByteBudget {
             bytes: packet.payload,
             _permit: permit.clone(),
         });
-        packet.ext_header = Bytes::from_owner(ChargedBytes {
-            bytes: packet.ext_header,
+        packet.metadata = Bytes::from_owner(ChargedBytes {
+            bytes: packet.metadata,
             _permit: permit,
         });
         Ok(packet)

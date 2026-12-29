@@ -134,7 +134,7 @@ impl SessionSender {
             .await
     }
 
-    /// One-way send with options (biz_type / ext_header), write-confirmed.
+    /// One-way send with options (biz_type / metadata), write-confirmed.
     pub async fn send_data_with_options(
         &self,
         data: impl Into<bytes::Bytes>,
@@ -229,7 +229,7 @@ impl Responder {
     }
 
     /// Respond with explicit [`crate::SendOptions`] — same guarantees as
-    /// [`Self::respond`], plus response-side compression / ext header /
+    /// [`Self::respond`], plus response-side compression / metadata /
     /// `biz_type` override.
     ///
     /// Defaults preserve `respond`'s behaviour: `biz_type: None` inherits the

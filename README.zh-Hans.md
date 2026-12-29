@@ -9,6 +9,9 @@
 
 > **现代化多协议通信框架，用统一接口封装 TCP、WebSocket、QUIC**
 
+**数据包结构为协议头（Header） + 元数据（Metadata） + 业务载荷（Payload）。**
+固定协议头占 16 字节，其中 `metadata_length` 表示紧随其后的元数据字节数。值为 0 时，协议头之后直接是 payload。
+
 ## 🌟 核心特性
 
 ### 🏗️ 统一架构
@@ -293,19 +296,19 @@ println!("收到 {} 字节", response.len());
 # Ok(()) }
 ```
 
-## 用扩展头传递用户协议版本、语言、时区和 traceId
+## 用元数据传递用户协议版本、语言、时区和 traceId
 
-**MsgTrans 扩展头对标 HTTP Header 的能力。** 使用 TCP、WebSocket 或 QUIC 时，
-可以把请求元数据放在 `ext_header` 中，业务正文始终保持为 `{"text":"hello"}`。
+**MsgTrans 的 metadata 对标 HTTP Header 的能力。** 使用 TCP、WebSocket 或 QUIC 时，
+可以把请求元数据放在 `metadata` 中，业务正文始终保持为 `{"text":"hello"}`。
 
-| 元数据 | HTTP 请求头示例 | MsgTrans 扩展头示例（TLV，十六进制） |
+| 元数据 | HTTP 请求头示例 | MsgTrans 元数据示例（TLV，十六进制） |
 |---|---|---|
 | 用户自定义协议版本 | `X-Protocol-Version: 2` | `01 00 02 00 02` |
 | 偏好语言 | `Accept-Language: zh-CN` | `02 00 05` + UTF-8 编码的 `zh-CN` |
 | IANA 时区 | `X-Time-Zone: Asia/Shanghai` | `03 00 0d` + UTF-8 编码的 `Asia/Shanghai` |
 | traceId | `X-Trace-Id: 000102030405060708090a0b0c0d0e0f` | `0a 00 10` + 字节 `00 01 … 0f` |
 
-把这四项拼接到同一个 `ext_header` 中。每项依次为 1 字节编号、2 字节大端长度和值。
+把这四项拼接到同一个 `metadata` 中。每项依次为 1 字节编号、2 字节大端长度和值。
 编号由应用自行约定，用户协议版本与 MsgTrans 传输帧版本各自独立。以下 Rust 示例使用 `bytes` 库。
 
 ```rust
@@ -334,7 +337,7 @@ fn encode(m: &Meta<'_>) -> Option<Bytes> {
 }
 
 fn decode(packet: &Packet) -> Option<Meta<'_>> {
-    let mut input = packet.ext_header();
+    let mut input = packet.metadata();
     let mut fields = [None; 11];
     if input.len() > 256 { return None; }
     while !input.is_empty() {
@@ -355,22 +358,22 @@ fn decode(packet: &Packet) -> Option<Meta<'_>> {
     };
     (meta.version != 0 && meta.trace_id != [0; 16]).then_some(meta)
 }
-async fn request(client: &TransportClient, body: Bytes, header: Bytes)
+async fn request(client: &TransportClient, body: Bytes, metadata: Bytes)
     -> Result<Bytes, TransportError>
 {
-    client.request_with_options(body, RequestOptions::new().ext_header(header)).await
+    client.request_with_options(body, RequestOptions::new().metadata(metadata)).await
 }
 
-async fn notify(client: &TransportClient, body: Bytes, header: Bytes)
+async fn notify(client: &TransportClient, body: Bytes, metadata: Bytes)
     -> Result<(), TransportError>
 {
-    client.send_with_options(body, SendOptions::new().ext_header(header)).await
+    client.send_with_options(body, SendOptions::new().metadata(metadata)).await
 }
 
-async fn respond(reply: Responder, result: Bytes, header: Bytes)
+async fn respond(reply: Responder, result: Bytes, metadata: Bytes)
     -> Result<(), TransportError>
 {
-    reply.respond_with_options(result, SendOptions::new().ext_header(header)).await?;
+    reply.respond_with_options(result, SendOptions::new().metadata(metadata)).await?;
     Ok(())
 }
 ```
@@ -380,7 +383,7 @@ async fn respond(reply: Responder, result: Bytes, header: Bytes)
 兼容旧端时可为允许缺省的字段定义默认值。中继转发时保留其他扩展字段。
 
 可信入口为每次逻辑操作生成随机的非全零 traceId，重试和跨服务调用保留同一 ID，
-每次尝试使用独立 span。响应可通过自己的扩展头回传已校验的 traceId。
+每次尝试使用独立 span。响应可通过自己的元数据回传已校验的 traceId。
 Rust 客户端的 `request_with_options` 只返回正文，调用方等待响应时应保留本次请求上下文。
 禁止用 traceId 鉴权或去重。测试时只更换元数据，确认业务正文逐字节不变。
 

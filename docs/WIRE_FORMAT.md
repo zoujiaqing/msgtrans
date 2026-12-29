@@ -47,19 +47,21 @@
 
 ## 3. Packet 总体结构
 
-一个完整的 Packet 由三部分顺序拼接而成：
+一个完整的 Packet 由协议头、元数据和载荷顺序拼接而成。
+
+旧版文档中的 `ext_header` 和 `ext_header_len` 分别更名为 `metadata` 和 `metadata_length`。线协议仍为 v1，字段偏移、字节序和长度不变。历史测试文件名和 JSON 键 `ext_header_hex` 保持原样。
 
 ```
 +-------------------------+
 |  Fixed Header (16 字节)  |
 +-------------------------+
-|  Ext Header (可变长度)   |  长度 = ext_header_len, 可为 0
+|  Metadata (可变长度)     |  长度 = metadata_length, 可为 0
 +-------------------------+
 |  Payload (可变长度)      |  长度 = payload_len, 可为 0
 +-------------------------+
 ```
 
-- 总长度 = `16 + ext_header_len + payload_len`
+- 总长度 = `16 + metadata_length + payload_len`
 - 三段顺序固定，无对齐填充
 - 序列化即为这三段的直接 concat，无任何分隔符
 
@@ -77,7 +79,7 @@
  2     1     packet_type       u8       数据包类型（见 §5.3）
  3     1     biz_type          u8       业务类型，0-255，应用层定义
  4-7   4     message_id        u32 BE   消息 ID（见 §5.5）
- 8-9   2     ext_header_len    u16 BE   扩展头长度（字节数）
+ 8-9   2     metadata_length    u16 BE   元数据长度（字节数）
  10-13 4     payload_len       u32 BE   负载长度（字节数）
  14-15 2     reserved          u16 BE   保留标志位（见 §5.8）
 ```
@@ -92,7 +94,7 @@
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 |                          message_id (u32)                     |
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|     ext_header_len (u16)      |       payload_len (u32) ...   |
+|     metadata_length (u16)      |       payload_len (u32) ...   |
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+                               +
 |        payload_len cont.      |       reserved (u16)          |
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
@@ -113,8 +115,8 @@
 | 值 | 名称 | 算法 | 说明 |
 |---|---|---|---|
 | 0 | `None` | 无 | payload 原样传输 |
-| 1 | `Zstd` | zstd | 仅 payload 被压缩；ext_header 不压缩 |
-| 2 | `Zlib` | zlib (RFC 1950) | 仅 payload 被压缩；ext_header 不压缩 |
+| 1 | `Zstd` | zstd | 仅 payload 被压缩；metadata 不压缩 |
+| 2 | `Zlib` | zlib (RFC 1950) | 仅 payload 被压缩；metadata 不压缩 |
 | 其他 | 保留 | — | 接收方 **应** 拒绝未识别的压缩值 |
 
 > **注意**：值 `1` 是 Zstd，`2` 是 Zlib（与字母顺序相反）。这是历史决定，不要写反。
@@ -154,11 +156,11 @@ ID 的产生分两种情况：
 - 每个端各自管理**自己发出**消息的 ID 空间：client 发的与 server 发的 ID 互相独立，可能重叠也无所谓（接收方靠"是 Request 还是 Response + 自己是否在等这个 ID"区分）
 - 重连（reconnect）时**应该**重置计数器
 
-### 5.6 `ext_header_len` (u16 BE)
+### 5.6 `metadata_length` (u16 BE)
 
-- 扩展头字节数
+- 元数据字节数
 - 取值范围 `0 - 65535`
-- 大于 0 时，紧跟在固定头后面的 N 字节即为扩展头内容（见 §6）
+- 大于 0 时，紧跟在固定头后面的 N 字节即为元数据内容（见 §6）
 
 ### 5.7 `payload_len` (u32 BE)
 
@@ -175,18 +177,18 @@ ID 的产生分两种情况：
 |---|---|---|---|
 | 0 | `0x0001` | `FRAGMENTED` | 该包是分片之一（v1 暂未使用，预留） |
 | 1 | `0x0002` | `HIGH_PRIORITY` | 高优先级，调度提示 |
-| 2 | `0x0004` | `HAS_ROUTE_TAG` | 扩展头中含路由标签（语义由应用层定义） |
+| 2 | `0x0004` | `HAS_ROUTE_TAG` | 元数据中含路由标签（语义由应用层定义） |
 | 3-15 | — | 保留 | 必须置 0；接收方忽略 |
 
 > **v1 实现注意**：`FRAGMENTED` 在 WebSocket transport 下不应出现（WebSocket 自身有分片机制）。客户端实现 v1 应**始终**发送 `FRAGMENTED=0`，并对收到的 `FRAGMENTED=1` 报错或忽略。
 
 ---
 
-## 6. 扩展头 (Ext Header)
+## 6. 元数据 (Metadata)
 
-- 长度由 `ext_header_len` 指定
-- 当 `ext_header_len == 0` 时整段不存在
-- **不参与压缩**：即使 `compression != None`，扩展头也是明文
+- 长度由 `metadata_length` 指定
+- 当 `metadata_length == 0` 时整段不存在
+- **不参与压缩**：即使 `compression != None`，元数据也是明文
 - 内容语义由应用层定义；msgtrans 传输层不解释
 - 典型用途：路由标签、追踪 ID、应用层 metadata
 
@@ -209,21 +211,21 @@ ID 的产生分两种情况：
 2. if compression != None:
        payload = compress(payload, algorithm)
 3. payload_len = len(payload)   // 压缩后长度
-4. 序列化 fixed_header + ext_header + payload
+4. 序列化 fixed_header + metadata + payload
 ```
 
 接收方：
 
 ```
 1. 解析 fixed_header
-2. 读取 ext_header_len, payload_len 字节
+2. 读取 metadata_length, payload_len 字节
 3. if compression != None:
        payload = decompress(payload, algorithm)
 4. 上交应用层
 ```
 
 **关键约束**：
-- ext_header **永远不压缩**
+- metadata **永远不压缩**
 - 压缩仅作用于 payload
 - `payload_len` 字段记录的是 wire 上的实际字节数（即压缩后长度）
 
@@ -234,7 +236,7 @@ ID 的产生分两种情况：
 ### 9.1 WebSocket
 
 - **一个 Packet ⇒ 一个 WebSocket Binary 帧**
-- Binary 帧的 payload 即 `to_bytes(packet)` 的完整字节序列（含固定头 + 扩展头 + payload）
+- Binary 帧的 payload 即 `to_bytes(packet)` 的完整字节序列（含固定头 + 元数据 + payload）
 - 接收方收到 Binary 帧后**整体**解析为一个 Packet，**不需要** length-prefix 拆包
 - `Text` / `Close` / `Ping` / `Pong` 帧的处理：
 
@@ -250,7 +252,7 @@ ID 的产生分两种情况：
 ### 9.2 TCP
 
 - TCP 是字节流，没有帧边界，**必须**做 length-prefix 拆包
-- msgtrans Rust 实现的 TCP 适配器自动从 fixed header 读取 `ext_header_len + payload_len` 计算总长度
+- msgtrans Rust 实现的 TCP 适配器自动从 fixed header 读取 `metadata_length + payload_len` 计算总长度
 - 浏览器无法使用 TCP transport，本规范不展开
 
 ### 9.3 QUIC
@@ -267,7 +269,7 @@ ID 的产生分两种情况：
   +----------------+----------------------------------+
   ```
 
-  - `frame_len` 是后面 Packet 字节数（含固定头 + 扩展头 + payload）
+  - `frame_len` 是后面 Packet 字节数（含固定头 + 元数据 + payload）
   - 字节序：大端 (BE)
   - **单帧上限**：16 MB（`16 * 1024 * 1024`）；超过此值接收方**必须**报错并断流
 - 浏览器**无法**使用裸 QUIC API
@@ -312,12 +314,12 @@ msgtrans 传输层**不**定义心跳 Packet。心跳由应用层实现，约定
 
 | 字段 | 协议上限 | 推荐实现上限 |
 |---|---|---|
-| `ext_header_len` | 65535 字节 (`u16::MAX`) | ≤ 4 KB |
+| `metadata_length` | 65535 字节 (`u16::MAX`) | ≤ 4 KB |
 | `payload_len` | 4 GB (`u32::MAX`) | 由 transport 限制 |
 | 单 Packet 总长度 | ~4 GB | 取决于 transport |
 
 **transport 实现限制**：由 `ServerLimits`/`ClientLimits` 的
-`max_payload_size` / `max_ext_header_size` 决定，`max_frame_size` 从二者派生。
+`max_payload_size` / `max_metadata_size` 决定，`max_frame_size` 从二者派生。
 
 - **三种协议执行同一套上限**，不再各有各的常量；WebSocket 下层的
   tungstenite 也由同一份 `DecodeLimits` 配置，不会出现"msgtrans 认为合法、
@@ -338,7 +340,7 @@ msgtrans 传输层**不**定义心跳 Packet。心跳由应用层实现，约定
 | `packet_type` | u8 | `number` (枚举) | |
 | `biz_type` | u8 | `number` | 0-255 |
 | `message_id` | u32 | `number` | u32 ≤ 2^32 < 2^53，JS number 安全 |
-| `ext_header_len` | u16 | `number` | |
+| `metadata_length` | u16 | `number` | |
 | `payload_len` | u32 | `number` | 同上 |
 | `reserved` | u16 | `number` (位掩码) | |
 
@@ -375,7 +377,7 @@ msgtrans 传输层**不**定义心跳 Packet。心跳由应用层实现，约定
 
 - 新增 `compression` 算法值（如增加 `Brotli=3` / `Lz4=4`）
 - 新增 `packet_type` 取值（如增加流式响应 `Stream`）
-- 在 `ext_header` 内引入新的应用层共识结构（属应用层范畴）
+- 在 `metadata` 内引入新的应用层共识结构（属应用层范畴）
 
 > **建议的协商机制**：连接建立后，双方通过一个固定 `biz_type` 的 `Request` 交换支持的 compression / packet_type 列表，取交集后才能使用新算法。
 
@@ -385,8 +387,8 @@ msgtrans 传输层**不**定义心跳 Packet。心跳由应用层实现，约定
 
 - 修改任何固定头字段的偏移、长度或字节序
 - **重新定义**已分配的 `packet_type` / `compression` 值（与"新增"区分）
-- 修改 `ext_header` / `payload` 的拼接顺序
-- 修改压缩处理顺序（如改为同时压缩 ext_header）
+- 修改 `metadata` / `payload` 的拼接顺序
+- 修改压缩处理顺序（如改为同时压缩 metadata）
 - 任何会导致 v1 实现 silently 误读的改动
 
 升级时：
@@ -404,15 +406,15 @@ msgtrans 传输层**不**定义心跳 Packet。心跳由应用层实现，约定
 
 #### 第一批 — 基础 wire format（必做）
 
-涵盖固定头、扩展头、reserved flags、request/response 配对。**无压缩**，可逐字节比对，跨实现完全确定。
+涵盖固定头、元数据、reserved flags、request/response 配对。**无压缩**，可逐字节比对，跨实现完全确定。
 
 | 文件 | 描述 |
 |---|---|
-| `01_oneway_empty.bin` | OneWay, message_id=1, biz_type=0, 空 ext_header, 空 payload |
+| `01_oneway_empty.bin` | OneWay, message_id=1, biz_type=0, 空 metadata, 空 payload |
 | `02_oneway_text.bin` | OneWay, message_id=42, biz_type=5, payload="hello world" (utf-8) |
 | `03_request_minimal.bin` | Request, message_id=100, biz_type=10, payload="ping" |
 | `04_response_matching.bin` | Response, message_id=100 (匹配 03), biz_type=10, payload="pong" |
-| `05_with_ext_header.bin` | OneWay, message_id=7, ext_header="route:abc", payload="data" |
+| `05_with_ext_header.bin` | OneWay, message_id=7, metadata="route:abc", payload="data" |
 | `06_max_biz_type.bin` | OneWay, message_id=0xDEADBEEF, biz_type=255, payload=空 |
 | `07_high_priority_flag.bin` | OneWay, reserved 设置 HIGH_PRIORITY (0x0002) |
 | `08_route_tag_flag.bin` | OneWay, reserved 设置 HAS_ROUTE_TAG (0x0004) |
@@ -473,16 +475,16 @@ fn encode(packet) -> bytes:
     if packet.compression != None:
         payload = compress(payload, packet.compression)
 
-    buf = new ByteBuffer(16 + len(packet.ext_header) + len(payload))
+    buf = new ByteBuffer(16 + len(packet.metadata) + len(payload))
     buf.put_u8(packet.version)             // = 1
     buf.put_u8(packet.compression)
     buf.put_u8(packet.packet_type)
     buf.put_u8(packet.biz_type)
     buf.put_u32_be(packet.message_id)
-    buf.put_u16_be(len(packet.ext_header))
+    buf.put_u16_be(len(packet.metadata))
     buf.put_u32_be(len(payload))
     buf.put_u16_be(packet.reserved)
-    buf.put_bytes(packet.ext_header)
+    buf.put_bytes(packet.metadata)
     buf.put_bytes(payload)
     return buf.freeze()
 ```
@@ -498,21 +500,21 @@ fn decode(bytes) -> Packet:
     packet_type = bytes[2]
     biz_type = bytes[3]
     message_id = read_u32_be(bytes, 4)
-    ext_header_len = read_u16_be(bytes, 8)
+    metadata_length = read_u16_be(bytes, 8)
     payload_len = read_u32_be(bytes, 10)
     reserved = read_u16_be(bytes, 14)
 
-    expected = 16 + ext_header_len + payload_len
+    expected = 16 + metadata_length + payload_len
     if len(bytes) < expected: error("packet incomplete")
 
-    ext_header = bytes[16 .. 16 + ext_header_len]
-    payload = bytes[16 + ext_header_len .. expected]
+    metadata = bytes[16 .. 16 + metadata_length]
+    payload = bytes[16 + metadata_length .. expected]
 
     if compression != None:
         payload = decompress(payload, compression)
 
     return Packet { version, compression, packet_type, biz_type,
-                    message_id, ext_header, payload, reserved }
+                    message_id, metadata, payload, reserved }
 ```
 
 ---

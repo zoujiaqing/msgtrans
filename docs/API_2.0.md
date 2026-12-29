@@ -33,8 +33,8 @@ Everything above is reachable **only** through the crate root
   impl Into<Bytes>)`, `Packet::new(PacketType, message_id)`
 - Accessors: `message_id()`, `packet_type()`, `biz_type()`, `compression()`,
   `version()`, `reserved()`, `payload() -> &Bytes`, `into_payload() -> Bytes`,
-  `ext_header() -> &[u8]`, `payload_len()`, `ext_header_len()`, `total_len()`
-- Mutators: `set_payload/set_ext_header(impl Into<Bytes>)`, `set_biz_type`,
+  `metadata() -> &[u8]`, `payload_len()`, `metadata_length()`, `total_len()`
+- Mutators: `set_payload/set_metadata(impl Into<Bytes>)`, `set_biz_type`,
   `set_message_id`, `set_packet_type`, `set_compression`, `set_reserved`,
   `set_fragmented/set_priority/set_route_tag`, `compress_payload/decompress_payload`
 - Codec: `try_encode() -> Result<Bytes>`; borrowed decoders `decode_one[_with]`
@@ -88,10 +88,10 @@ Everything above is reachable **only** through the crate root
 
 - `ServerLimits::new().write_deadline(Duration).pipe_capacity(usize)
   .outbound_queue_capacity(usize).mailbox_capacity(usize)
-  .max_payload_size(usize).max_ext_header_size(usize)`
+  .max_payload_size(usize).max_metadata_size(usize)`
 - `ClientLimits::new().write_deadline(Duration).pipe_capacity(usize)
   .outbound_queue_capacity(usize).max_payload_size(usize)
-  .max_ext_header_size(usize)`
+  .max_metadata_size(usize)`
 - Both are readable back (`connection_limits()`, `ServerLimits::mailbox()`), so
   a caller can assert that what it configured is what the connection enforces.
   The tuning DEFAULTS are not re-exported: `Default` plus these getters already
@@ -151,3 +151,7 @@ decompression happens once at the shared event-pipe boundary, so every consumer
 sees plaintext with a self-consistent header. (`TransportOptions::compression`
 is gone: it stamped the header before compressing and, on a build without the
 codec feature, shipped a raw payload under a "compressed" header.)
+
+## Metadata compatibility
+
+Use `metadata()`, `metadata_length()` and `set_metadata(...)` on Packet. SendOptions and RequestOptions accept `.metadata(bytes)`. The original `ext_header`, `ext_header_len`, `set_ext_header` and `max_ext_header_size` methods remain aliases. The public `DecodeLimits.max_ext_header_size` field and FFI names retain their original spelling.

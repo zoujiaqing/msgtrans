@@ -169,7 +169,7 @@ Every number is defined ONCE and means the same thing on every path — the
 failure mode this replaced was a parameter that differed by protocol or by
 construction path:
 
-- **Frame caps** (`max_payload_size` / `max_ext_header_size`, `max_frame_size`
+- **Frame caps** (`max_payload_size` / `max_metadata_size`, `max_frame_size`
   derived from them) are enforced identically by TCP, WebSocket and QUIC. TCP
   used to hardcode 1 MiB with no way to change it while the other two allowed
   16 MiB, so the same message succeeded on one protocol and closed the

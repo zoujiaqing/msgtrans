@@ -746,10 +746,10 @@ impl TransportClient {
                                 Some(source_session),
                                 message_id,
                                 biz_type,
-                                if packet.ext_header.is_empty() {
+                                if packet.metadata.is_empty() {
                                     None
                                 } else {
-                                    Some(packet.ext_header.to_vec())
+                                    Some(packet.metadata.to_vec())
                                 },
                                 packet.payload.clone(),
                                 Arc::new(
@@ -862,7 +862,7 @@ impl TransportClient {
         }
     }
 
-    /// Send a request with options (biz_type / ext_header / compression /
+    /// Send a request with options (biz_type / metadata / compression /
     /// response timeout) and await the response payload.
     pub async fn request_with_options(
         &self,
@@ -872,7 +872,7 @@ impl TransportClient {
         self.inner.request_with_options(data, options).await
     }
 
-    /// Send a one-way message with options (biz_type / ext_header /
+    /// Send a one-way message with options (biz_type / metadata /
     /// compression), **write-confirmed**.
     pub async fn send_with_options(
         &self,

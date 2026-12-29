@@ -353,7 +353,7 @@ impl TransportServer {
         Ok(crate::event::SendReceipt::new(Some(session_id), message_id))
     }
 
-    /// Send a ONE-WAY message to a session with options (biz_type / ext_header),
+    /// Send a ONE-WAY message to a session with options (biz_type / metadata),
     /// **write-confirmed**.
     ///
     /// This is the public replacement for the old raw `send_to_session`: the
@@ -373,7 +373,7 @@ impl TransportServer {
     }
 
     /// Send a request to a session with options (biz_type / timeout /
-    /// ext_header) and await the response payload.
+    /// metadata) and await the response payload.
     ///
     /// The transport still allocates the message id — that is the point:
     /// callers get to shape the request without being able to choose an id
@@ -785,7 +785,7 @@ impl TransportServer {
         let mut packet =
             crate::packet::Packet::one_way(self.request_registry.next_oneway_id(), data);
         // Prepare ONCE, before the fan-out clone, and surface a preparation
-        // failure as an `Err`. This path used to copy `biz_type`/`ext_header` by
+        // failure as an `Err`. This path used to copy `biz_type`/`metadata` by
         // hand and never call `apply`, so a requested compression was silently
         // dropped: asking for Zstd on a build without the codec reported a
         // successful delivery and put PLAINTEXT on the wire. `BroadcastReport`

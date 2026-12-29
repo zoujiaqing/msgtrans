@@ -42,7 +42,7 @@ pub const DEFAULT_MAILBOX_CAPACITY: usize = 512;
 /// wants a tighter bound sets [`ServerLimits::max_payload_size`].
 pub const DEFAULT_MAX_PAYLOAD_SIZE: usize = crate::packet::DEFAULT_MAX_FRAME_SIZE;
 
-/// Default maximum ext-header per frame: the wire field is a `u16`, so this is
+/// Default maximum metadata per frame: the wire field is a `u16`, so this is
 /// the largest value that can be expressed at all.
 pub const DEFAULT_MAX_EXT_HEADER_SIZE: usize = u16::MAX as usize;
 
@@ -115,7 +115,7 @@ impl Default for ServerLimits {
 }
 
 impl ServerLimits {
-    /// Retained payload/ext-header bytes per connection, independently in each
+    /// Retained payload/metadata bytes per connection, independently in each
     /// direction. Clamped to [64 KiB, 1 GiB]. Retaining inbound Bytes retains
     /// the charge; an individual packet larger than this budget is rejected.
     pub fn buffer_bytes(mut self, bytes: usize) -> Self {
@@ -176,12 +176,17 @@ impl ServerLimits {
         self
     }
 
-    /// Maximum ext-header per frame (clamped to [0, 65535] — the wire field is
+    /// Maximum metadata per frame (clamped to [0, 65535] — the wire field is
     /// a `u16`).
-    pub fn max_ext_header_size(mut self, size: usize) -> Self {
+    pub fn max_metadata_size(mut self, size: usize) -> Self {
         self.connection.decode =
             decode_limits(self.connection.decode.max_payload_size, clamp_ext(size));
         self
+    }
+
+    /// Compatibility alias for [`Self::max_metadata_size`].
+    pub fn max_ext_header_size(self, size: usize) -> Self {
+        self.max_metadata_size(size)
     }
 }
 
@@ -193,7 +198,7 @@ pub struct ClientLimits {
 }
 
 impl ClientLimits {
-    /// Retained payload/ext-header bytes per connection, independently in each
+    /// Retained payload/metadata bytes per connection, independently in each
     /// direction. Clamped to [64 KiB, 1 GiB]. Retaining inbound Bytes retains
     /// the charge; an individual packet larger than this budget is rejected.
     pub fn buffer_bytes(mut self, bytes: usize) -> Self {
@@ -242,12 +247,17 @@ impl ClientLimits {
         self
     }
 
-    /// Maximum ext-header per frame (clamped to [0, 65535] — the wire field is
+    /// Maximum metadata per frame (clamped to [0, 65535] — the wire field is
     /// a `u16`).
-    pub fn max_ext_header_size(mut self, size: usize) -> Self {
+    pub fn max_metadata_size(mut self, size: usize) -> Self {
         self.connection.decode =
             decode_limits(self.connection.decode.max_payload_size, clamp_ext(size));
         self
+    }
+
+    /// Compatibility alias for [`Self::max_metadata_size`].
+    pub fn max_ext_header_size(self, size: usize) -> Self {
+        self.max_metadata_size(size)
     }
 }
 
