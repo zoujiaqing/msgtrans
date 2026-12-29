@@ -15,13 +15,13 @@ pub struct SendReceipt {
 #[derive(Debug, Clone, Default, uniffi::Record)]
 pub struct SendOptions {
     pub biz_type: Option<u8>,
-    pub ext_header: Option<Vec<u8>>,
+    pub metadata: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Default, uniffi::Record)]
 pub struct RequestOptions {
     pub biz_type: Option<u8>,
-    pub ext_header: Option<Vec<u8>>,
+    pub metadata: Option<Vec<u8>>,
     /// Overrides the default request timeout.
     pub timeout_ms: Option<u64>,
 }
@@ -165,8 +165,8 @@ fn send_options(options: SendOptions) -> msgtrans::SendOptions {
     if let Some(biz_type) = options.biz_type {
         out = out.biz_type(biz_type);
     }
-    if let Some(header) = options.ext_header {
-        out = out.ext_header(header.into());
+    if let Some(header) = options.metadata {
+        out = out.metadata(header.into());
     }
     out
 }
@@ -176,8 +176,8 @@ fn request_options(options: RequestOptions) -> msgtrans::RequestOptions {
     if let Some(biz_type) = options.biz_type {
         out = out.biz_type(biz_type);
     }
-    if let Some(header) = options.ext_header {
-        out = out.ext_header(header.into());
+    if let Some(header) = options.metadata {
+        out = out.metadata(header.into());
     }
     if let Some(ms) = options.timeout_ms {
         out = out.timeout(std::time::Duration::from_millis(ms));

@@ -44,7 +44,7 @@ pub const DEFAULT_MAX_PAYLOAD_SIZE: usize = crate::packet::DEFAULT_MAX_FRAME_SIZ
 
 /// Default maximum metadata per frame: the wire field is a `u16`, so this is
 /// the largest value that can be expressed at all.
-pub const DEFAULT_MAX_EXT_HEADER_SIZE: usize = u16::MAX as usize;
+pub const DEFAULT_MAX_METADATA_SIZE: usize = u16::MAX as usize;
 
 /// The immutable per-connection limits threaded into every adapter — the SPI
 /// parameter for the protocol config's server builder /
@@ -92,7 +92,7 @@ impl Default for ConnectionLimits {
             write_deadline: DEFAULT_WRITE_DEADLINE,
             pipe_capacity: DEFAULT_PIPE_CAPACITY,
             outbound_capacity: DEFAULT_OUTBOUND_CAPACITY,
-            decode: decode_limits(DEFAULT_MAX_PAYLOAD_SIZE, DEFAULT_MAX_EXT_HEADER_SIZE),
+            decode: decode_limits(DEFAULT_MAX_PAYLOAD_SIZE, DEFAULT_MAX_METADATA_SIZE),
         }
     }
 }
@@ -171,7 +171,7 @@ impl ServerLimits {
     pub fn max_payload_size(mut self, size: usize) -> Self {
         self.connection.decode = decode_limits(
             clamp_payload(size),
-            self.connection.decode.max_ext_header_size,
+            self.connection.decode.max_metadata_size,
         );
         self
     }
@@ -182,11 +182,6 @@ impl ServerLimits {
         self.connection.decode =
             decode_limits(self.connection.decode.max_payload_size, clamp_ext(size));
         self
-    }
-
-    /// Compatibility alias for [`Self::max_metadata_size`].
-    pub fn max_ext_header_size(self, size: usize) -> Self {
-        self.max_metadata_size(size)
     }
 }
 
@@ -242,7 +237,7 @@ impl ClientLimits {
     pub fn max_payload_size(mut self, size: usize) -> Self {
         self.connection.decode = decode_limits(
             clamp_payload(size),
-            self.connection.decode.max_ext_header_size,
+            self.connection.decode.max_metadata_size,
         );
         self
     }
@@ -254,24 +249,16 @@ impl ClientLimits {
             decode_limits(self.connection.decode.max_payload_size, clamp_ext(size));
         self
     }
-
-    /// Compatibility alias for [`Self::max_metadata_size`].
-    pub fn max_ext_header_size(self, size: usize) -> Self {
-        self.max_metadata_size(size)
-    }
 }
 
 /// The frame cap is DERIVED, never set independently: a `max_frame_size` that
-/// disagreed with `max_payload_size + max_ext_header_size` would reject frames
+/// disagreed with `max_payload_size + max_metadata_size` would reject frames
 /// whose parts were each individually legal.
-fn decode_limits(
-    max_payload_size: usize,
-    max_ext_header_size: usize,
-) -> crate::packet::DecodeLimits {
+fn decode_limits(max_payload_size: usize, max_metadata_size: usize) -> crate::packet::DecodeLimits {
     crate::packet::DecodeLimits {
-        max_frame_size: crate::packet::FIXED_HEADER_SIZE + max_ext_header_size + max_payload_size,
+        max_frame_size: crate::packet::FIXED_HEADER_SIZE + max_metadata_size + max_payload_size,
         max_payload_size,
-        max_ext_header_size,
+        max_metadata_size,
     }
 }
 
@@ -280,7 +267,7 @@ fn clamp_payload(size: usize) -> usize {
 }
 
 fn clamp_ext(size: usize) -> usize {
-    size.min(DEFAULT_MAX_EXT_HEADER_SIZE)
+    size.min(DEFAULT_MAX_METADATA_SIZE)
 }
 
 fn clamp_deadline(deadline: Duration) -> Duration {

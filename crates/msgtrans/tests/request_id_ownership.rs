@@ -279,7 +279,7 @@ async fn server_handler_receives_decompressed_payload() {
 
 /// `broadcast` must not silently ignore a requested compression.
 ///
-/// It used to copy `biz_type`/`ext_header` by hand and never call
+/// It used to copy `biz_type`/`metadata` by hand and never call
 /// `SendOptions::apply`, so asking for Zstd on a build without the codec
 /// reported a successful delivery and put PLAINTEXT on the wire.
 #[cfg(not(feature = "zstd"))]

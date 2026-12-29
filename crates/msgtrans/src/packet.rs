@@ -122,7 +122,7 @@ pub struct DecodeLimits {
     pub max_payload_size: usize,
     /// Maximum metadata size in bytes (the wire field is u16, so
     /// values above 65535 cannot occur; a tighter cap rejects earlier).
-    pub max_ext_header_size: usize,
+    pub max_metadata_size: usize,
 }
 
 /// Default frame cap: matches the decompression bomb cap.
@@ -138,7 +138,7 @@ impl Default for DecodeLimits {
         Self {
             max_frame_size: DEFAULT_MAX_FRAME_SIZE,
             max_payload_size: DEFAULT_MAX_FRAME_SIZE,
-            max_ext_header_size: u16::MAX as usize,
+            max_metadata_size: u16::MAX as usize,
         }
     }
 }
@@ -379,11 +379,6 @@ impl Packet {
     /// never silently truncated (the 1.x `as u16` cast is gone).
     pub fn set_metadata(&mut self, metadata: impl Into<Bytes>) {
         self.metadata = metadata.into();
-    }
-
-    /// Compatibility alias for [`Self::set_metadata`].
-    pub fn set_ext_header(&mut self, metadata: impl Into<Bytes>) {
-        self.set_metadata(metadata)
     }
 
     /// Set compression type
@@ -675,10 +670,10 @@ impl Packet {
                 limit: limits.max_payload_size,
             });
         }
-        if metadata_length as usize > limits.max_ext_header_size {
+        if metadata_length as usize > limits.max_metadata_size {
             return Err(PacketError::FrameTooLarge {
                 declared: metadata_length as u64,
-                limit: limits.max_ext_header_size,
+                limit: limits.max_metadata_size,
             });
         }
         if declared > limits.max_frame_size as u64 {
@@ -743,19 +738,9 @@ impl Packet {
         &self.metadata
     }
 
-    /// Compatibility alias for [`Self::metadata`].
-    pub fn ext_header(&self) -> &[u8] {
-        self.metadata()
-    }
-
     /// Metadata size.
     pub fn metadata_length(&self) -> usize {
         self.metadata.len()
-    }
-
-    /// Compatibility alias for [`Self::metadata_length`].
-    pub fn ext_header_len(&self) -> usize {
-        self.metadata_length()
     }
 
     /// Get total size
@@ -1017,7 +1002,7 @@ mod tests {
         let limits = DecodeLimits {
             max_frame_size: 2 * 1024 * 1024,
             max_payload_size: 1024 * 1024,
-            max_ext_header_size: 64 * 1024,
+            max_metadata_size: 64 * 1024,
         };
         let mut header_only = Packet::one_way(1, Vec::new())
             .try_encode()
@@ -1039,7 +1024,7 @@ mod tests {
             .to_vec();
         header_only[8..10].copy_from_slice(&2048u16.to_be_bytes());
         let tight_ext = DecodeLimits {
-            max_ext_header_size: 1024,
+            max_metadata_size: 1024,
             ..limits
         };
         assert!(matches!(
@@ -1122,7 +1107,7 @@ mod tests {
     }
 
     #[test]
-    fn test_packet_with_ext_header() {
+    fn test_packet_with_metadata() {
         let mut packet = Packet::response(789, "response data");
         packet.set_metadata(b"extension".to_vec());
 
@@ -1296,7 +1281,7 @@ mod tests {
         packet.set_fragmented(true);
         packet.set_priority(true);
         packet.set_route_tag(true);
-        packet.set_metadata(b"complex_ext_header".to_vec());
+        packet.set_metadata(b"complex_metadata".to_vec());
         packet.set_payload(b"complex_payload_data_for_testing".to_vec());
 
         // Packet serialization

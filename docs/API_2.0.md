@@ -152,6 +152,6 @@ sees plaintext with a self-consistent header. (`TransportOptions::compression`
 is gone: it stamped the header before compressing and, on a build without the
 codec feature, shipped a raw payload under a "compressed" header.)
 
-## Metadata compatibility
+## Metadata in 2.1.0
 
-Use `metadata()`, `metadata_length()` and `set_metadata(...)` on Packet. SendOptions and RequestOptions accept `.metadata(bytes)`. The original `ext_header`, `ext_header_len`, `set_ext_header` and `max_ext_header_size` methods remain aliases. The public `DecodeLimits.max_ext_header_size` field and FFI names retain their original spelling.
+Packet exposes `metadata()`, `metadata_length()` and `set_metadata(...)`. SendOptions and RequestOptions accept `.metadata(bytes)`. ClientMessage and ClientRequest expose `metadata()`. The limit is `max_metadata_size` in builders and DecodeLimits. Regenerate FFI bindings for the renamed fields and methods. The wire format remains v1.

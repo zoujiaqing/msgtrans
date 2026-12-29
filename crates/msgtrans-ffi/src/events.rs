@@ -63,7 +63,7 @@ pub struct InboundMessage {
     pub message_id: u32,
     pub biz_type: u8,
     pub payload: Vec<u8>,
-    pub ext_header: Option<Vec<u8>>,
+    pub metadata: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -84,7 +84,7 @@ pub struct IncomingRequest {
     message_id: u32,
     biz_type: u8,
     payload: Bytes,
-    ext_header: Option<Bytes>,
+    metadata: Option<Bytes>,
 }
 
 #[uniffi::export]
@@ -101,8 +101,8 @@ impl IncomingRequest {
         self.payload.to_vec()
     }
 
-    pub fn ext_header(&self) -> Option<Vec<u8>> {
-        self.ext_header.as_ref().map(|h| h.to_vec())
+    pub fn metadata(&self) -> Option<Vec<u8>> {
+        self.metadata.as_ref().map(|h| h.to_vec())
     }
 
     /// Answer the request. Returns once the response was written to the
@@ -154,7 +154,7 @@ pub(crate) fn map_event(event: msgtrans::ClientEvent) -> Option<ClientEvent> {
             message: InboundMessage {
                 message_id: message.message_id(),
                 biz_type: message.biz_type(),
-                ext_header: message.ext_header().map(<[u8]>::to_vec),
+                metadata: message.metadata().map(<[u8]>::to_vec),
                 payload: message.into_payload().to_vec(),
             },
         },
@@ -163,7 +163,7 @@ pub(crate) fn map_event(event: msgtrans::ClientEvent) -> Option<ClientEvent> {
                 message_id: request.message_id(),
                 biz_type: request.biz_type(),
                 payload: request.payload().clone(),
-                ext_header: request.ext_header().map(Bytes::copy_from_slice),
+                metadata: request.metadata().map(Bytes::copy_from_slice),
                 request: Mutex::new(Some(request)),
             }),
         },

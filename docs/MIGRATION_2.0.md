@@ -367,3 +367,10 @@ Inbound, decompression happens once at the shared event-pipe boundary, so the
 client's `ClientMessage`/`ClientRequest`, the server's `SessionHandler` and any
 custom adapter's consumer all receive PLAINTEXT with a self-consistent header.
 An undecodable body closes the connection with `CloseReason::Error`.
+
+## Moving from 2.0 to 2.1.0
+
+Replace `ext_header` with `metadata`, `set_ext_header` with `set_metadata`,
+`ext_header_len` with `metadata_length` and `max_ext_header_size` with
+`max_metadata_size`. These source changes include FFI bindings. No aliases
+remain. Existing v1 frames and stored binary fixtures require no conversion.

@@ -17,11 +17,11 @@ fn from_bytes_rejects_truncated_payload() {
 }
 
 #[test]
-fn from_bytes_rejects_truncated_ext_header() {
+fn from_bytes_rejects_truncated_metadata() {
     let mut p = Packet::request(1, b"x".to_vec());
-    p.set_ext_header(vec![7u8; 32]);
+    p.set_metadata(vec![7u8; 32]);
     let full = p.try_encode().unwrap();
-    // Header declares ext_header_len=32, but we drop the ext body.
+    // Header declares metadata_length=32, but we drop the ext body.
     let truncated = &full[..16 + 10];
     assert!(Packet::from_bytes(truncated).is_err());
 }

@@ -194,10 +194,6 @@ impl ClientMessage {
         self.metadata.as_deref()
     }
 
-    /// Compatibility alias for [`Self::metadata`].
-    pub fn ext_header(&self) -> Option<&[u8]> {
-        self.metadata()
-    }
     /// Payload bytes.
     pub fn payload(&self) -> &Bytes {
         &self.data
@@ -287,10 +283,6 @@ impl ClientRequest {
         self.metadata.as_deref()
     }
 
-    /// Compatibility alias for [`Self::metadata`].
-    pub fn ext_header(&self) -> Option<&[u8]> {
-        self.metadata()
-    }
     /// Request payload bytes.
     pub fn payload(&self) -> &Bytes {
         &self.data

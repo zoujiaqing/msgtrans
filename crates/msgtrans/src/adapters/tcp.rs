@@ -182,7 +182,7 @@ impl OptimizedReadBuffer {
 
         // Validate metadata_length
         let metadata_length = u16::from_be_bytes([header[8], header[9]]) as usize;
-        if metadata_length > self.decode.max_ext_header_size {
+        if metadata_length > self.decode.max_metadata_size {
             return false;
         }
 

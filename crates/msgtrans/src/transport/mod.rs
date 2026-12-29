@@ -97,11 +97,6 @@ impl SendOptions {
         self
     }
 
-    /// Compatibility alias for [`Self::metadata`].
-    pub fn ext_header(self, metadata: Bytes) -> Self {
-        self.metadata(metadata)
-    }
-
     /// Compress the payload with `compression` before it goes on the wire.
     ///
     /// The transport performs the compression, so the header and body can never
@@ -138,11 +133,6 @@ impl RequestOptions {
     pub fn metadata(mut self, metadata: Bytes) -> Self {
         self.send = self.send.metadata(metadata);
         self
-    }
-
-    /// Compatibility alias for [`Self::metadata`].
-    pub fn ext_header(self, metadata: Bytes) -> Self {
-        self.metadata(metadata)
     }
 
     /// Compress the request payload (see [`SendOptions::compression`]).

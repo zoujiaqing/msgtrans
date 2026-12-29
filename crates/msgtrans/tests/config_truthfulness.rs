@@ -165,7 +165,7 @@ async fn ws_message_size_cap_is_enforced() {
         .limits(
             msgtrans::ServerLimits::new()
                 .max_payload_size(64)
-                .max_ext_header_size(0),
+                .max_metadata_size(0),
         )
         .build(Arc::new(Echo))
         .await

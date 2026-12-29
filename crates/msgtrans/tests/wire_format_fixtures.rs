@@ -90,7 +90,7 @@ fn build_packet_from_spec(spec: &FixtureJson) -> Packet {
 
 #[test]
 fn fixed_header_is_16_bytes() {
-    // Behavioral check: an empty OneWay packet (no ext_header, no payload)
+    // Behavioral check: an empty OneWay packet (no metadata, no payload)
     // must serialize to exactly the fixed-header length (16 bytes).
     let empty = Packet::one_way(0, Vec::<u8>::new());
     assert_eq!(
@@ -180,9 +180,7 @@ fn fixtures_round_trip() {
 
         let expected_ext = hex_decode(&spec.ext_header_hex);
         let expected_payload = hex_decode(&spec.payload_hex);
-        assert_eq!(parsed.metadata(), parsed.ext_header());
-        assert_eq!(parsed.metadata_length(), parsed.ext_header_len());
-        assert_eq!(parsed.metadata(), expected_ext, "[{}] ext_header", label);
+        assert_eq!(parsed.metadata(), expected_ext, "[{}] metadata", label);
         assert_eq!(
             parsed.payload().as_ref(),
             expected_payload.as_slice(),
@@ -205,7 +203,7 @@ fn fixtures_round_trip() {
         );
 
         // ---- Direction 2: rebuild from .json, verify bytes match .bin ----
-        let mut rebuilt = build_packet_from_spec(&spec);
+        let rebuilt = build_packet_from_spec(&spec);
         let rebuilt_bytes = rebuilt.try_encode().unwrap();
         assert_eq!(
             rebuilt_bytes.as_ref(),
@@ -216,9 +214,6 @@ fn fixtures_round_trip() {
             bin_bytes.len()
         );
 
-        // Both API spellings must produce the original v1 wire bytes.
-        rebuilt.set_ext_header(expected_ext.clone());
-        assert_eq!(rebuilt.try_encode().unwrap(), rebuilt_bytes);
         assert_eq!(
             &bin_bytes[8..10],
             &(expected_ext.len() as u16).to_be_bytes()

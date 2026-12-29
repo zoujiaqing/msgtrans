@@ -81,7 +81,7 @@ pub struct ClientLimits {
     pub outbound_queue_capacity: Option<u64>,
     pub pipe_capacity: Option<u64>,
     pub max_payload_size: Option<u64>,
-    pub max_ext_header_size: Option<u64>,
+    pub max_metadata_size: Option<u64>,
 }
 
 pub(crate) fn builder(
@@ -209,8 +209,8 @@ fn client_limits(limits: &ClientLimits) -> Result<msgtrans::ClientLimits, Msgtra
     if let Some(v) = limits.max_payload_size {
         out = out.max_payload_size(to_usize("limits.max_payload_size", v)?);
     }
-    if let Some(v) = limits.max_ext_header_size {
-        out = out.max_ext_header_size(to_usize("limits.max_ext_header_size", v)?);
+    if let Some(v) = limits.max_metadata_size {
+        out = out.max_metadata_size(to_usize("limits.max_metadata_size", v)?);
     }
     Ok(out)
 }

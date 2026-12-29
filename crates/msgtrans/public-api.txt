@@ -219,8 +219,6 @@ pub fn msgtrans::Packet::decode_one(&[u8]) -> core::result::Result<core::option:
 pub fn msgtrans::Packet::decode_one_from(&bytes::bytes::Bytes, &msgtrans::DecodeLimits) -> core::result::Result<core::option::Option<(Self, usize)>, msgtrans::PacketError>
 pub fn msgtrans::Packet::decode_one_with(&[u8], &msgtrans::DecodeLimits) -> core::result::Result<core::option::Option<(Self, usize)>, msgtrans::PacketError>
 pub fn msgtrans::Packet::decompress_payload(&mut self) -> core::result::Result<(), msgtrans::PacketError>
-pub fn msgtrans::Packet::ext_header(&self) -> &[u8]
-pub fn msgtrans::Packet::ext_header_len(&self) -> usize
 pub fn msgtrans::Packet::frame_len(&[u8], &msgtrans::DecodeLimits) -> core::result::Result<core::option::Option<usize>, msgtrans::PacketError>
 pub fn msgtrans::Packet::from_bytes(&[u8]) -> core::result::Result<Self, msgtrans::PacketError>
 pub fn msgtrans::Packet::has_route_tag(&self) -> bool
@@ -242,7 +240,6 @@ pub fn msgtrans::Packet::response(u32, impl core::convert::Into<bytes::bytes::By
 pub fn msgtrans::Packet::response_with_biz(u32, u8, impl core::convert::Into<bytes::bytes::Bytes>) -> Self
 pub fn msgtrans::Packet::set_biz_type(&mut self, u8)
 pub fn msgtrans::Packet::set_compression(&mut self, msgtrans::CompressionType)
-pub fn msgtrans::Packet::set_ext_header(&mut self, impl core::convert::Into<bytes::bytes::Bytes>)
 pub fn msgtrans::Packet::set_fragmented(&mut self, bool)
 pub fn msgtrans::Packet::set_message_id(&mut self, u32)
 pub fn msgtrans::Packet::set_metadata(&mut self, impl core::convert::Into<bytes::bytes::Bytes>)
@@ -722,7 +719,6 @@ pub struct msgtrans::ClientLimits
 impl msgtrans::ClientLimits
 pub fn msgtrans::ClientLimits::buffer_bytes(self, usize) -> Self
 pub fn msgtrans::ClientLimits::connection_limits(&self) -> msgtrans::ConnectionLimits
-pub fn msgtrans::ClientLimits::max_ext_header_size(self, usize) -> Self
 pub fn msgtrans::ClientLimits::max_metadata_size(self, usize) -> Self
 pub fn msgtrans::ClientLimits::max_payload_size(self, usize) -> Self
 pub fn msgtrans::ClientLimits::new() -> Self
@@ -751,7 +747,6 @@ pub struct msgtrans::ClientMessage
 impl msgtrans::ClientMessage
 pub fn msgtrans::ClientMessage::as_text_lossy(&self) -> alloc::string::String
 pub fn msgtrans::ClientMessage::biz_type(&self) -> u8
-pub fn msgtrans::ClientMessage::ext_header(&self) -> core::option::Option<&[u8]>
 pub fn msgtrans::ClientMessage::into_payload(self) -> bytes::bytes::Bytes
 pub fn msgtrans::ClientMessage::message_id(&self) -> u32
 pub fn msgtrans::ClientMessage::metadata(&self) -> core::option::Option<&[u8]>
@@ -772,7 +767,6 @@ pub struct msgtrans::ClientRequest
 impl msgtrans::ClientRequest
 pub fn msgtrans::ClientRequest::as_text_lossy(&self) -> alloc::string::String
 pub fn msgtrans::ClientRequest::biz_type(&self) -> u8
-pub fn msgtrans::ClientRequest::ext_header(&self) -> core::option::Option<&[u8]>
 pub fn msgtrans::ClientRequest::into_payload(self) -> bytes::bytes::Bytes
 pub fn msgtrans::ClientRequest::message_id(&self) -> u32
 pub fn msgtrans::ClientRequest::metadata(&self) -> core::option::Option<&[u8]>
@@ -846,7 +840,7 @@ impl core::marker::UnsafeUnpin for msgtrans::ConnectionLimits
 impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::ConnectionLimits
 impl core::panic::unwind_safe::UnwindSafe for msgtrans::ConnectionLimits
 pub struct msgtrans::DecodeLimits
-pub msgtrans::DecodeLimits::max_ext_header_size: usize
+pub msgtrans::DecodeLimits::max_metadata_size: usize
 pub msgtrans::DecodeLimits::max_frame_size: usize
 pub msgtrans::DecodeLimits::max_payload_size: usize
 impl core::clone::Clone for msgtrans::DecodeLimits
@@ -900,8 +894,6 @@ pub fn msgtrans::Packet::decode_one(&[u8]) -> core::result::Result<core::option:
 pub fn msgtrans::Packet::decode_one_from(&bytes::bytes::Bytes, &msgtrans::DecodeLimits) -> core::result::Result<core::option::Option<(Self, usize)>, msgtrans::PacketError>
 pub fn msgtrans::Packet::decode_one_with(&[u8], &msgtrans::DecodeLimits) -> core::result::Result<core::option::Option<(Self, usize)>, msgtrans::PacketError>
 pub fn msgtrans::Packet::decompress_payload(&mut self) -> core::result::Result<(), msgtrans::PacketError>
-pub fn msgtrans::Packet::ext_header(&self) -> &[u8]
-pub fn msgtrans::Packet::ext_header_len(&self) -> usize
 pub fn msgtrans::Packet::frame_len(&[u8], &msgtrans::DecodeLimits) -> core::result::Result<core::option::Option<usize>, msgtrans::PacketError>
 pub fn msgtrans::Packet::from_bytes(&[u8]) -> core::result::Result<Self, msgtrans::PacketError>
 pub fn msgtrans::Packet::has_route_tag(&self) -> bool
@@ -923,7 +915,6 @@ pub fn msgtrans::Packet::response(u32, impl core::convert::Into<bytes::bytes::By
 pub fn msgtrans::Packet::response_with_biz(u32, u8, impl core::convert::Into<bytes::bytes::Bytes>) -> Self
 pub fn msgtrans::Packet::set_biz_type(&mut self, u8)
 pub fn msgtrans::Packet::set_compression(&mut self, msgtrans::CompressionType)
-pub fn msgtrans::Packet::set_ext_header(&mut self, impl core::convert::Into<bytes::bytes::Bytes>)
 pub fn msgtrans::Packet::set_fragmented(&mut self, bool)
 pub fn msgtrans::Packet::set_message_id(&mut self, u32)
 pub fn msgtrans::Packet::set_metadata(&mut self, impl core::convert::Into<bytes::bytes::Bytes>)
@@ -1056,7 +1047,6 @@ pub struct msgtrans::RequestOptions
 impl msgtrans::RequestOptions
 pub fn msgtrans::RequestOptions::biz_type(self, u8) -> Self
 pub fn msgtrans::RequestOptions::compression(self, msgtrans::CompressionType) -> Self
-pub fn msgtrans::RequestOptions::ext_header(self, bytes::bytes::Bytes) -> Self
 pub fn msgtrans::RequestOptions::metadata(self, bytes::bytes::Bytes) -> Self
 pub fn msgtrans::RequestOptions::new() -> Self
 pub fn msgtrans::RequestOptions::timeout(self, core::time::Duration) -> Self
@@ -1141,7 +1131,6 @@ pub struct msgtrans::SendOptions
 impl msgtrans::SendOptions
 pub fn msgtrans::SendOptions::biz_type(self, u8) -> Self
 pub fn msgtrans::SendOptions::compression(self, msgtrans::CompressionType) -> Self
-pub fn msgtrans::SendOptions::ext_header(self, bytes::bytes::Bytes) -> Self
 pub fn msgtrans::SendOptions::metadata(self, bytes::bytes::Bytes) -> Self
 pub fn msgtrans::SendOptions::new() -> Self
 impl core::clone::Clone for msgtrans::SendOptions
@@ -1177,7 +1166,6 @@ pub fn msgtrans::ServerLimits::buffer_bytes(self, usize) -> Self
 pub fn msgtrans::ServerLimits::connection_limits(&self) -> msgtrans::ConnectionLimits
 pub fn msgtrans::ServerLimits::mailbox(&self) -> usize
 pub fn msgtrans::ServerLimits::mailbox_capacity(self, usize) -> Self
-pub fn msgtrans::ServerLimits::max_ext_header_size(self, usize) -> Self
 pub fn msgtrans::ServerLimits::max_metadata_size(self, usize) -> Self
 pub fn msgtrans::ServerLimits::max_payload_size(self, usize) -> Self
 pub fn msgtrans::ServerLimits::new() -> Self

@@ -202,7 +202,7 @@ fn exercise(client: &Arc<MsgtransClient>) {
             b"with-options".to_vec(),
             RequestOptions {
                 biz_type: Some(7),
-                ext_header: None,
+                metadata: None,
                 timeout_ms: Some(3_000),
             },
         )

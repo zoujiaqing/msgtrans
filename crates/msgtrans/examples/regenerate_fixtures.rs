@@ -40,7 +40,7 @@ fn to_json(packet: &Packet) -> FixtureJson {
         packet_type: u8::from(packet.packet_type()),
         biz_type: packet.biz_type(),
         message_id: packet.message_id(),
-        ext_header_hex: hex_encode(packet.ext_header()),
+        ext_header_hex: hex_encode(packet.metadata()),
         payload_hex: hex_encode(packet.payload()),
         reserved: packet.reserved().raw(),
     }
@@ -67,9 +67,9 @@ fn build_fixtures() -> Vec<(&'static str, Packet)> {
     p.set_biz_type(10);
     out.push(("04_response_matching", p));
 
-    // 05: OneWay, mid=7, ext_header="route:abc", payload="data"
+    // 05: OneWay, mid=7, metadata="route:abc", payload="data"
     let mut p = Packet::one_way(7, b"data".to_vec());
-    p.set_ext_header(b"route:abc".to_vec());
+    p.set_metadata(b"route:abc".to_vec());
     out.push(("05_with_ext_header", p));
 
     // 06: OneWay, mid=0xDEADBEEF, biz_type=255, empty payload
@@ -83,11 +83,11 @@ fn build_fixtures() -> Vec<(&'static str, Packet)> {
     p.set_priority(true);
     out.push(("07_high_priority_flag", p));
 
-    // 08: OneWay, mid=300, biz_type=30, ext_header="route:msg", payload="payload",
+    // 08: OneWay, mid=300, biz_type=30, metadata="route:msg", payload="payload",
     //     reserved=HAS_ROUTE_TAG (0x0004)
     let mut p = Packet::one_way(300, b"payload".to_vec());
     p.set_biz_type(30);
-    p.set_ext_header(b"route:msg".to_vec());
+    p.set_metadata(b"route:msg".to_vec());
     p.set_route_tag(true);
     out.push(("08_route_tag_flag", p));
 

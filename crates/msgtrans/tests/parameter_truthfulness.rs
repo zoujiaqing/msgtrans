@@ -21,11 +21,11 @@ use msgtrans::{ClientLimits, ServerLimits};
 fn configured_frame_caps_are_the_reported_frame_caps() {
     let limits = ServerLimits::new()
         .max_payload_size(4 * 1024 * 1024)
-        .max_ext_header_size(1024);
+        .max_metadata_size(1024);
     let decode = limits.connection_limits().decode_limits();
 
     assert_eq!(decode.max_payload_size, 4 * 1024 * 1024);
-    assert_eq!(decode.max_ext_header_size, 1024);
+    assert_eq!(decode.max_metadata_size, 1024);
     // Derived, never independent: a frame cap that disagreed with its parts
     // would reject frames whose payload and ext header were each legal.
     assert_eq!(decode.max_frame_size, 16 + 1024 + 4 * 1024 * 1024);
@@ -38,7 +38,7 @@ fn configured_frame_caps_are_the_reported_frame_caps() {
 fn frame_caps_are_clamped_to_something_representable() {
     let huge = ServerLimits::new()
         .max_payload_size(usize::MAX)
-        .max_ext_header_size(usize::MAX);
+        .max_metadata_size(usize::MAX);
     let decode = huge.connection_limits().decode_limits();
     assert_eq!(
         decode.max_payload_size,
@@ -48,7 +48,7 @@ fn frame_caps_are_clamped_to_something_representable() {
             .max_payload_size
     );
     assert_eq!(
-        decode.max_ext_header_size,
+        decode.max_metadata_size,
         u16::MAX as usize,
         "the wire field is a u16; a larger cap could never be reached"
     );
