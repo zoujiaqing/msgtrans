@@ -49,7 +49,7 @@ Rust 库最低支持 Rust 1.88。运行下面的服务端示例时，还需直�
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 async-trait = "0.1"
 ```

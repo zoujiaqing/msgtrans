@@ -25,7 +25,7 @@ Memerlukan Rust 1.88 atau versi yang lebih baru.
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 ```
 
 Dari direktori utama repositori, jalankan server echo, lalu jalankan klien TCP di terminal lain:

@@ -28,7 +28,7 @@ La bibliothèque nécessite Rust 1.88 ou une version ultérieure.
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 ```
 
 Depuis la racine du dépôt, démarrez le serveur d’écho puis lancez le client TCP dans un second terminal :

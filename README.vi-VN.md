@@ -25,7 +25,7 @@ Yêu cầu Rust 1.88 trở lên.
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 ```
 
 Từ thư mục gốc của kho mã, khởi động máy chủ echo rồi chạy máy khách TCP trong một cửa sổ dòng lệnh khác:

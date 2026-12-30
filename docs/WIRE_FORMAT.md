@@ -526,3 +526,7 @@ fn decode(bytes) -> Packet:
 - **最后更新**：2026-05-01
 - **维护**：msgtrans 核心团队
 - **变更**：任何对本文档的修改必须同步更新所有实现并扩展 §15 的 fixture 集
+
+## Rust 2.1.0
+
+The Rust API uses `metadata`, `metadata_length` and `set_metadata`. The rename from the 2.0.0 extension header changes no bytes or length fields. Keep the same framing when upgrading peers independently. The crate version is independent of the wire version.

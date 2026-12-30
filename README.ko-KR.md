@@ -25,7 +25,7 @@ Rust 1.88 이상이 필요합니다.
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 ```
 
 저장소 루트에서 에코 서버를 시작한 뒤, 별도 터미널에서 TCP 클라이언트를 실행하세요.

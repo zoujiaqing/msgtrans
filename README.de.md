@@ -25,7 +25,7 @@ Rust 1.88 oder neuer ist erforderlich.
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 ```
 
 Im Stammverzeichnis des Repositorys den Echo-Server starten und den TCP-Client in einem zweiten Terminal ausführen:

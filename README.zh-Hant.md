@@ -25,7 +25,7 @@ MsgTrans 是以 Rust 開發的雙向訊息傳輸函式庫，適用於即時應�
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 ```
 
 在儲存庫根目錄啟動回音伺服器，再開另一個終端機執行 TCP 用戶端：

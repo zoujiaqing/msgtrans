@@ -28,7 +28,7 @@ La biblioteca requiere Rust 1.88 o una versión posterior.
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 ```
 
 Desde la raíz del repositorio, inicia el servidor de eco y ejecuta el cliente TCP en otra terminal:

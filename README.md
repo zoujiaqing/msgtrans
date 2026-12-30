@@ -49,7 +49,7 @@ The Rust crate requires Rust 1.88 or newer. To run the server example below, als
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 async-trait = "0.1"
 ```

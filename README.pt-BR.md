@@ -25,7 +25,7 @@ Requer Rust 1.88 ou posterior.
 
 ```toml
 [dependencies]
-msgtrans = "2.0.0"
+msgtrans = "2.1.0"
 ```
 
 Na raiz do repositório, inicie o servidor de eco e execute o cliente TCP em outro terminal:
