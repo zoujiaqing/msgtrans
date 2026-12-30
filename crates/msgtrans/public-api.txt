@@ -840,8 +840,8 @@ impl core::marker::UnsafeUnpin for msgtrans::ConnectionLimits
 impl core::panic::unwind_safe::RefUnwindSafe for msgtrans::ConnectionLimits
 impl core::panic::unwind_safe::UnwindSafe for msgtrans::ConnectionLimits
 pub struct msgtrans::DecodeLimits
-pub msgtrans::DecodeLimits::max_metadata_size: usize
 pub msgtrans::DecodeLimits::max_frame_size: usize
+pub msgtrans::DecodeLimits::max_metadata_size: usize
 pub msgtrans::DecodeLimits::max_payload_size: usize
 impl core::clone::Clone for msgtrans::DecodeLimits
 pub fn msgtrans::DecodeLimits::clone(&self) -> msgtrans::DecodeLimits
