@@ -155,3 +155,18 @@ codec feature, shipped a raw payload under a "compressed" header.)
 ## Metadata in 2.1.0
 
 Packet exposes `metadata()`, `metadata_length()` and `set_metadata(...)`. SendOptions and RequestOptions accept `.metadata(bytes)`. ClientMessage and ClientRequest expose `metadata()`. The limit is `max_metadata_size` in builders and DecodeLimits. Regenerate FFI bindings for the renamed fields and methods. The wire format remains v1.
+
+### Full responses in Rust
+
+`TransportClient::request_packet_with_options(data, options)` and
+`TransportServer::request_packet_with_options(session, data, options)` return
+`Result<Packet, TransportError>`. Use these when a reply contains application
+metadata. The returned packet is the matching decoded response, including the
+peer's metadata, business type, transport-assigned correlation ID and plaintext
+payload. Metadata remains opaque. An absent field yields an empty slice.
+No original request metadata is merged into a response by the requester.
+
+The payload-only methods retain their signatures. Both views use one request
+registry and the same connection generation, write confirmation, timeout,
+cancellation and late-response rules. A request has one waiter and one result.
+No extra wire fields, negotiation or event stream are required.
