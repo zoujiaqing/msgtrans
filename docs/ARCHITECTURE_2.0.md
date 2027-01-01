@@ -78,6 +78,22 @@ and dropping reports failure by construction. So:
   when the options themselves cannot be honoured (they are prepared once,
   before the fan-out clone).
 
+### TCP write completion under backpressure
+
+For each encoded frame, the TCP writer must drain buffered TLS output
+to the underlying stream within the same write deadline before resolving
+a successful write receipt or advancing to another frame. Accepting
+plaintext into the TLS session alone is insufficient. This applies to
+both directions and to detached writes. A failed or expired flush fails
+the write and closes the stream because a partial frame may be on the
+wire. A completed flush gives no guarantee of remote delivery or
+application processing.
+
+Regression check: use a bounded duplex stream smaller than one TLS
+record, pause the reader, send a single frame and verify that completion
+waits for capacity. Resume the reader and verify the full frame without
+another send, a heartbeat, or closing the connection.
+
 ## 4. Request lifecycle
 
 One registry is the sole arbiter of "exactly one response per request".
