@@ -658,7 +658,7 @@ impl<C> TcpAdapter<C> {
 
     /// Write packet to stream (zero-copy optimized)
     async fn write_packet_to_stream(
-        write_half: &mut tokio::io::WriteHalf<MaybeTlsStream>,
+        write_half: &mut (impl tokio::io::AsyncWrite + Unpin),
         packet: &Packet,
     ) -> Result<(), TcpError> {
         // Fallible encode: an unencodable packet (metadata > u16::MAX or
@@ -670,8 +670,10 @@ impl<C> TcpAdapter<C> {
             .write_all(&packet_bytes)
             .await
             .map_err(TcpError::Io)?;
-        // Note: Flush removed for batching - let TCP Nagle or explicit flush handle it
-        Ok(())
+        // rustls may accept the last plaintext bytes while the socket is
+        // blocked. Drain them inside the same deadline, even for an idle
+        // connection with no subsequent frame. Plain TcpStream flush is a no-op.
+        write_half.flush().await.map_err(TcpError::Io)
     }
 }
 
@@ -1259,6 +1261,19 @@ impl Default for TcpClientBuilder {
 mod strict_stream_tests {
     use super::*;
 
+    #[tokio::test]
+    async fn flush_failure_is_a_write_failure() {
+        let (stream, peer) = tokio::io::duplex(64);
+        let mut writer = tokio::io::BufWriter::with_capacity(1024, stream);
+        drop(peer);
+        let packet = Packet::one_way(1, b"buffered".to_vec());
+        let result =
+            TcpAdapter::<TcpClientConfig>::write_packet_to_stream(&mut writer, &packet).await;
+        assert!(
+            matches!(result, Err(TcpError::Io(e)) if e.kind() == std::io::ErrorKind::BrokenPipe)
+        );
+    }
+
     fn framer() -> OptimizedReadBuffer {
         OptimizedReadBuffer::new_with_pool(
             8192,
@@ -1387,6 +1402,57 @@ mod tcp_tls_tests {
             .unwrap();
         let pin = spki_sha256_base64(cert.der()).unwrap();
         (cert.pem(), key.serialize_pem(), pin)
+    }
+
+    #[tokio::test]
+    async fn tls_last_frame_drains_before_write_completion() {
+        let (cert, key, _) = cert_pair();
+        let mut roots = rustls::RootCertStore::empty();
+        let leaf = rustls_pemfile::certs(&mut cert.as_bytes())
+            .next()
+            .unwrap()
+            .unwrap();
+        roots.add(leaf).unwrap();
+        let client = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        let connector = tokio_rustls::TlsConnector::from(std::sync::Arc::new(client));
+        let server = TcpServerConfig::new("127.0.0.1:0")
+            .unwrap()
+            .cert_pem(cert)
+            .key_pem(key);
+        let acceptor = build_tls_acceptor(&server).unwrap();
+        let (a, b) = tokio::io::duplex(8192);
+        let (mut writer, mut reader) = tokio::try_join!(
+            acceptor.accept(a),
+            connector.connect("localhost".try_into().unwrap(), b),
+        )
+        .unwrap();
+
+        // A single TLS record fits rustls' plaintext buffer but not the pipe.
+        // No next frame or shutdown is available to drive the last write.
+        let packet = Packet::one_way(7, vec![0x5a; 12 * 1024]);
+        let expected = packet.try_encode().unwrap();
+        let mut received = vec![0; expected.len()];
+        let write = TcpAdapter::<TcpServerConfig>::write_packet_to_stream(&mut writer, &packet);
+        tokio::pin!(write);
+        tokio::select! {
+            biased;
+            result = &mut write => panic!("write finished before the pipe drained: {result:?}"),
+            _ = std::future::ready(()) => {}
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let (sent, read) = tokio::join!(&mut write, reader.read_exact(&mut received));
+            sent.unwrap();
+            read.unwrap();
+        })
+        .await
+        .unwrap();
+        assert_eq!(received.as_slice(), &expected[..]);
     }
 
     /// 起一个真实的 TcpServer（走后台握手泵），返回监听地址。
