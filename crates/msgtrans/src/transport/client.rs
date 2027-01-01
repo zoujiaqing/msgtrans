@@ -872,6 +872,17 @@ impl TransportClient {
         self.inner.request_with_options(data, options).await
     }
 
+    /// Return the correlated, decoded response including its own metadata.
+    /// Uses the same request ID allocation, deadlines and session fencing
+    /// as [`Self::request_with_options`].
+    pub async fn request_packet_with_options(
+        &self,
+        data: Bytes,
+        options: super::RequestOptions,
+    ) -> Result<crate::packet::Packet, TransportError> {
+        self.inner.request_packet_with_options(data, options).await
+    }
+
     /// Send a one-way message with options (biz_type / metadata /
     /// compression), **write-confirmed**.
     pub async fn send_with_options(

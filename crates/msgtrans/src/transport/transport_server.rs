@@ -384,6 +384,20 @@ impl TransportServer {
         data: Bytes,
         options: crate::transport::RequestOptions,
     ) -> Result<Bytes, TransportError> {
+        self.request_packet_with_options(session_id, data, options)
+            .await
+            .map(crate::packet::Packet::into_payload)
+    }
+
+    /// Return the correlated, decoded response including its own metadata.
+    /// Uses the same request ID allocation, deadlines and session fencing
+    /// as [`Self::request_with_options`].
+    pub async fn request_packet_with_options(
+        &self,
+        session_id: SessionId,
+        data: Bytes,
+        options: crate::transport::RequestOptions,
+    ) -> Result<crate::packet::Packet, TransportError> {
         let Some(message_id) = self.request_registry.next_request_id(Some(session_id)) else {
             return Err(TransportError::resource_error(
                 "request_id_space",
@@ -395,14 +409,12 @@ impl TransportServer {
         options.send.apply(&mut packet)?;
         // The caller's timeout is REAL. It used to be parsed into `options` and
         // then dropped, so every request waited the fixed 10s default.
-        let response = self
-            .request_to_session(
-                session_id,
-                packet,
-                options.timeout.unwrap_or(DEFAULT_REQUEST_RESPONSE_TIMEOUT),
-            )
-            .await?;
-        Ok(response.payload)
+        self.request_to_session(
+            session_id,
+            packet,
+            options.timeout.unwrap_or(DEFAULT_REQUEST_RESPONSE_TIMEOUT),
+        )
+        .await
     }
 
     /// Send a request to a session and await the response payload.

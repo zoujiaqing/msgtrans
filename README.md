@@ -408,9 +408,9 @@ your protocol permits missing fields. Preserve unrelated fields when relaying.
 
 Generate a random nonzero trace ID at the trusted ingress. Keep it across
 retries and downstream calls, with separate spans per attempt. A response
-can echo the validated trace in its own metadata. The Rust client's
-`request_with_options` returns only the payload, so retain the local context
-while awaiting the reply. Never use a trace ID for authorization or deduplication.
+can echo the validated trace in its own metadata. Rust clients and servers can use
+`request_packet_with_options` to access the reply's `metadata()`, `biz_type()`
+and decoded `payload()`. Use `request_with_options` for just the payload. Never use a trace ID for authorization or deduplication.
 Test that changing only metadata leaves the payload byte-for-byte identical.
 
 ## 🔌 Protocol Extension

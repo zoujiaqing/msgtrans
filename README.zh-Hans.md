@@ -384,7 +384,7 @@ async fn respond(reply: Responder, result: Bytes, metadata: Bytes)
 
 可信入口为每次逻辑操作生成随机的非全零 traceId，重试和跨服务调用保留同一 ID，
 每次尝试使用独立 span。响应可通过自己的元数据回传已校验的 traceId。
-Rust 客户端的 `request_with_options` 只返回正文，调用方等待响应时应保留本次请求上下文。
+Rust 客户端和服务端均可通过 `request_packet_with_options` 读取响应的 `metadata()`、`biz_type()` 和解码后的 `payload()`。只需正文时继续使用 `request_with_options`。
 禁止用 traceId 鉴权或去重。测试时只更换元数据，确认业务正文逐字节不变。
 
 ## 🔌 协议扩展

@@ -654,6 +654,19 @@ impl Transport {
         data: Bytes,
         options: super::RequestOptions,
     ) -> Result<Bytes, TransportError> {
+        self.request_packet_with_options(data, options)
+            .await
+            .map(crate::packet::Packet::into_payload)
+    }
+
+    /// Return the correlated, decoded response including its own metadata.
+    /// Uses the same request ID allocation, deadlines and session fencing
+    /// as [`Self::request_with_options`].
+    pub async fn request_packet_with_options(
+        &self,
+        data: Bytes,
+        options: super::RequestOptions,
+    ) -> Result<crate::packet::Packet, TransportError> {
         // Always allocate a unique, strictly monotonic, per-session request id.
         // A caller-chosen (or wrapped) id could be reused while a previous
         // request with the same id still had a response in flight; the peer
@@ -681,7 +694,7 @@ impl Transport {
         session_id: SessionId,
         packet: Packet,
         timeout: Option<std::time::Duration>,
-    ) -> Result<Bytes, TransportError> {
+    ) -> Result<Packet, TransportError> {
         let message_id = packet.header.message_id;
         let timeout_duration = timeout.unwrap_or(std::time::Duration::from_secs(10));
         let (rx, token) = match self.request_registry.try_register_waiter(
@@ -742,7 +755,7 @@ impl Transport {
                 );
                 // Already normalized at the dispatch boundary: the waiter
                 // receives a plaintext packet.
-                Ok(resp.payload)
+                Ok(resp)
             }
             Ok(Err(_)) => {
                 tracing::warn!("[WARN] Response channel closed: message_id={}", message_id);

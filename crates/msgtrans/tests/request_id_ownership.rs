@@ -40,6 +40,16 @@ impl SessionHandler for Echo {
             // Drop the responder: the request is deliberately never answered.
             return;
         }
+        if request.biz_type() == 171 {
+            let options = SendOptions::new()
+                .biz_type(172)
+                .metadata(bytes::Bytes::from_static(b"server reply"));
+            responder
+                .respond_with_options(request.into_payload(), options)
+                .await
+                .unwrap();
+            return;
+        }
         let _ = responder.respond(request.into_payload()).await;
     }
 }
@@ -591,6 +601,74 @@ async fn compressed_response_reaches_the_requester_as_plaintext() {
         "a compressed response must be decompressed before the requester sees it"
     );
 
+    let _ = client.shutdown().await;
+    let _ = server.shutdown_with_timeout(Duration::from_secs(5)).await;
+    serving.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn full_responses_do_not_mix_metadata_across_waiters_or_directions() {
+    use bytes::Bytes;
+    let addr = "127.0.0.1:28986";
+    let (server, serving) = start_server(addr).await;
+    let mut client = TransportClientBuilder::new()
+        .protocol(TcpClientConfig::new(addr).unwrap())
+        .build()
+        .await
+        .unwrap();
+    client.connect().await.unwrap();
+    let mut events = client.events().await.unwrap();
+    let opts = || {
+        RequestOptions::new()
+            .timeout(Duration::from_secs(5))
+            .metadata(Bytes::from_static(b"caller only"))
+    };
+    let (packet, body, plain) = tokio::join!(
+        client.request_packet_with_options(Bytes::from_static(b"a"), opts().biz_type(171)),
+        client.request_with_options(Bytes::from_static(b"b"), opts().biz_type(171)),
+        client.request_packet_with_options(Bytes::from_static(b"c"), opts())
+    );
+    let packet = packet.unwrap();
+    let plain = plain.unwrap();
+    assert_eq!(packet.metadata(), b"server reply");
+    assert_eq!(packet.biz_type(), 172);
+    assert_eq!(packet.payload().as_ref(), b"a");
+    assert_eq!(body.unwrap().as_ref(), b"b");
+    assert!(plain.metadata().is_empty());
+    assert_eq!(plain.payload().as_ref(), b"c");
+    assert_ne!(packet.message_id(), plain.message_id());
+
+    let session = server.active_sessions().await[0];
+    let answer = async {
+        while let Some(event) = events.next().await {
+            if let msgtrans::ClientEvent::Request(request) = event {
+                assert_eq!(request.metadata(), Some(&b"caller only"[..]));
+                request
+                    .respond_with_options(
+                        Bytes::from_static(b"d"),
+                        SendOptions::new()
+                            .biz_type(173)
+                            .metadata(Bytes::from_static(b"client reply")),
+                    )
+                    .await
+                    .unwrap();
+                return;
+            }
+        }
+        panic!("missing reverse request");
+    };
+    let (response, ()) = tokio::time::timeout(Duration::from_secs(6), async {
+        tokio::join!(
+            server.request_packet_with_options(session, Bytes::from_static(b"ask"), opts()),
+            answer
+        )
+    })
+    .await
+    .unwrap();
+    let response = response.unwrap();
+    assert_eq!(response.metadata(), b"client reply");
+    assert_eq!(response.biz_type(), 173);
+    assert_eq!(response.into_payload().as_ref(), b"d");
     let _ = client.shutdown().await;
     let _ = server.shutdown_with_timeout(Duration::from_secs(5)).await;
     serving.abort();
